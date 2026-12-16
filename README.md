@@ -69,8 +69,15 @@ Image processing is local and sequential. Preview inputs are limited to 8 MiB an
 
 This is an independent prototype, not an official Caelestia component. It uses [Caelestia Shell](https://github.com/caelestia-dots/shell) modules and [Quickshell](https://quickshell.org/). Related upstream work: [issue #1385](https://github.com/caelestia-dots/shell/issues/1385) and [PR #2359](https://github.com/caelestia-dots/shell/pull/2359).
 
-Developed by Zims-Xomis through hands-on testing and iterative AI-assisted implementation. Attribution for any upstream-derived portions and permissions for artwork visible in screenshots are pending review.
+Developed by Zims-Xomis through hands-on testing and iterative AI-assisted implementation.
+
+The following portions of `shell.qml` adapt techniques from Caelestia Shell v2.6.0 (GPL-3.0). Credit belongs to the respective upstream contributors:
+
+- [services/Colours.qml](https://github.com/caelestia-dots/shell/blob/v2.6.0/services/Colours.qml): luminance-based colour adjustment and transparency handling, adapted for this standalone panel.
+- [components/containers/StyledListView.qml](https://github.com/caelestia-dots/shell/blob/v2.6.0/components/containers/StyledListView.qml): elastic rebound and corrective flick handling, adapted for the clipboard list.
+
+See the [upstream repository](https://github.com/caelestia-dots/shell) for contributor history and its license. Further attribution review may be needed. Artwork permissions for the screenshots remain unverified.
 
 ## License
 
-The project source code is licensed under the [GNU General Public License v3.0](LICENSE), subject to any applicable upstream license and attribution requirements. Third-party artwork visible in screenshots is not covered by this code license. Public distribution is pending review of attribution and artwork permissions.
+The project source code is licensed under the [GNU General Public License v3.0](LICENSE), subject to any applicable upstream license and attribution requirements. Third-party artwork visible in screenshots is not covered by this code license. Public distribution is pending review of any remaining attribution and artwork permissions.
