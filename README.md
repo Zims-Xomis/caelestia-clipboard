@@ -69,4 +69,8 @@ Image processing is local and sequential. Preview inputs are limited to 8 MiB an
 
 This is an independent prototype, not an official Caelestia component. It uses [Caelestia Shell](https://github.com/caelestia-dots/shell) modules and [Quickshell](https://quickshell.org/). Related upstream work: [issue #1385](https://github.com/caelestia-dots/shell/issues/1385) and [PR #2359](https://github.com/caelestia-dots/shell/pull/2359).
 
-Developed by Zims-Xomis through hands-on testing and iterative AI-assisted implementation. Licensing and attribution for any upstream-derived portions, and permissions for artwork visible in screenshots, are pending review. This repository does not yet grant an open-source license.
+Developed by Zims-Xomis through hands-on testing and iterative AI-assisted implementation. Attribution for any upstream-derived portions and permissions for artwork visible in screenshots are pending review.
+
+## License
+
+The project source code is licensed under the [GNU General Public License v3.0](LICENSE), subject to any applicable upstream license and attribution requirements. Third-party artwork visible in screenshots is not covered by this code license. Public distribution is pending review of attribution and artwork permissions.
