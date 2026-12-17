@@ -1,15 +1,22 @@
+<div align="center">
+
 # Caelestia Clipboard
 
-An unofficial, standalone clipboard picker for Caelestia Shell, built with Quickshell (QML) and Python. It replaces the Fuzzel-based clipboard picker while keeping the shell's visual style.
+**A native-feeling clipboard picker for Caelestia Shell.**
 
-**Version 2.3** · Standalone clipboard picker for CachyOS / Hyprland with Caelestia Shell 2.6.0. Desktop acceptance results and remaining verification items are tracked in the [release checklist](RELEASE_CHECKLIST.md). See the [changelog](CHANGELOG.md) for changes since 2.2.
+Dynamic colours · Smooth animations · Persistent pins · Image previews
 
-## Download and demo
+[![Release](https://img.shields.io/badge/release-v2.3-7c9b68?style=flat-square)](https://github.com/Zims-Xomis/caelestia-clipboard/releases/tag/v2.3)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
+[![Backend checks](https://github.com/Zims-Xomis/caelestia-clipboard/actions/workflows/checks.yml/badge.svg)](https://github.com/Zims-Xomis/caelestia-clipboard/actions/workflows/checks.yml)
 
-- [Latest stable release — v2.3](https://github.com/Zims-Xomis/caelestia-clipboard/releases/tag/v2.3)
-- [Watch / download the demonstration video (MP4)](https://github.com/Zims-Xomis/caelestia-clipboard/releases/download/v2.3/caelestia-clipboard-final.mp4)
+[**Download release**](https://github.com/Zims-Xomis/caelestia-clipboard/releases/tag/v2.3) · [**Arch package**](https://github.com/Zims-Xomis/caelestia-clipboard/releases/download/v2.3/caelestia-clipboard-2.3-1-any.pkg.tar.zst) · [**Watch demo (MP4)**](https://github.com/Zims-Xomis/caelestia-clipboard/releases/download/v2.3/caelestia-clipboard-final.mp4)
 
-The video demonstrates the panel in use, including its animations and integration with Caelestia's dynamic colours. The video is a separate release asset, not an installation dependency.
+</div>
+
+An unofficial standalone replacement for the Fuzzel-based clipboard picker, built with Quickshell (QML) and Python. Designed to blend into Caelestia's visual style without adding another persistent clipboard daemon.
+
+Tested on CachyOS / Hyprland with Caelestia Shell 2.6.0. See the [changelog](CHANGELOG.md) and [release checklist](RELEASE_CHECKLIST.md) for changes and verification details.
 
 ## Screenshots
 
@@ -45,9 +52,23 @@ On Arch Linux / CachyOS:
 sudo pacman -S --needed cliphist wl-clipboard python python-pillow wtype util-linux bash
 ```
 
-## Install
+## Installation
 
-From the extracted archive or a local checkout, close the clipboard panel, then run:
+### Option 1 — Arch Linux / CachyOS package
+
+For an existing compatible Caelestia installation, download the [v2.3-1 package](https://github.com/Zims-Xomis/caelestia-clipboard/releases/download/v2.3/caelestia-clipboard-2.3-1-any.pkg.tar.zst) from GitHub Releases. Close the existing clipboard panel and run from the download directory:
+
+```sh
+sudo pacman -U ./caelestia-clipboard-2.3-1-any.pkg.tar.zst
+```
+
+All dependencies must be available to Pacman or already installed. The package was built and launched successfully on the maintainer's CachyOS system. Broader runtime compatibility has not been verified. AUR publication is pending; the package is not yet available through `paru -S caelestia-clipboard`.
+
+Replace the command in your existing Hyprland clipboard binding with `caelestia-clipboard`, then run `hyprctl reload`. The package installs under `/usr/share/caelestia-clipboard`, preserves user settings and pins, and does not edit your keybindings. See [Arch packaging](packaging/aur/README.md) for local builds.
+
+### Option 2 — Install from source
+
+Download the source archive from [v2.3](https://github.com/Zims-Xomis/caelestia-clipboard/releases/tag/v2.3). From the extracted archive or a local checkout, close the clipboard panel, then run:
 
 ```sh
 sh install.sh
@@ -59,11 +80,15 @@ In your Hyprland keybindings, replace the existing `caelestia clipboard` command
 
 ## Upgrade and rollback
 
-To upgrade, close the panel and run `sh install.sh` again from the updated checkout. The installer prints the backup directory. To roll back, close the panel, move the current installation to a separate directory, and restore the printed backup to the original installation path. Do not overwrite or delete the separate pin database or Cliphist history. The installer does not change either database.
+For the system package, use Pacman with a newer or previous compatible package file. For a source installation, do not mix the two launchers.
+
+To upgrade the source installation, close the panel and run `sh install.sh` again from the updated checkout. The installer prints the backup directory. To roll back, close the panel, move the current installation to a separate directory, and restore the printed backup to the original installation path. Do not overwrite or delete the separate pin database or Cliphist history. The installer does not change either database.
 
 ## Settings
 
-Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG config path). Changes apply the next time the panel opens. Defaults are preserved from v2.2. Invalid or missing settings fall back to defaults. Each field is validated independently; numeric values are clamped to the supported ranges. The example file and runtime defaults are checked for consistency in CI. To reset preferences, close the panel and back up your settings file before copying `settings.example.json` over it.
+For the system package, the example file is at `/usr/share/caelestia-clipboard/settings.example.json`; copy it into the user configuration directory only if you do not already have settings.
+
+Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG config path). Changes apply the next time the panel opens. Defaults are preserved from v2.2. Invalid or missing settings fall back to defaults. Each field is validated independently; numeric values are clamped to the supported ranges. The example file and runtime defaults are checked for consistency in CI. To reset preferences, close the panel and back up your settings file before copying the appropriate `settings.example.json` over it.
 
 ```json
 {
