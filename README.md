@@ -2,7 +2,7 @@
 
 An unofficial, standalone clipboard picker for Caelestia Shell, built with Quickshell (QML) and Python. It replaces the Fuzzel-based clipboard picker while keeping the shell's visual style.
 
-**Version 2.2** · Tested on CachyOS with Hyprland and Caelestia Shell 2.6.0.
+**Version 2.3 (development)** · v2.2 was tested on CachyOS with Hyprland and Caelestia Shell 2.6.0; the development branch requires visual regression testing.
 
 ## Screenshots
 
@@ -12,12 +12,13 @@ An unofficial, standalone clipboard picker for Caelestia Shell, built with Quick
 | --- | --- |
 | ![Dark theme](screenshots/dark-mode.webp) | ![Image preview](screenshots/image-preview.webp) |
 
-Screenshots are from a temporary demonstration configuration; normal focus-loss and hover-dismiss behaviour remain enabled in the distributed code. Interface labels are currently in Russian. Wallpapers and thumbnail artwork are not part of the application.
+Screenshots are from a temporary demonstration configuration; normal focus-loss and hover-dismiss behaviour remain enabled in the distributed code. Screenshots use Russian labels; the interface can also be configured in English. Wallpapers and thumbnail artwork are not part of the application.
 
 ## Features
 
 - Dynamic Caelestia colours, light/dark themes and a bottom-aligned panel.
-- Search, text/image filters and smooth kinetic scrolling without edge bounce.
+- Search by preview and text contents, text/image filters and smooth kinetic scrolling without edge bounce.
+- Optional English/Russian labels, panel dimensions, animation speed and scroll speed settings.
 - Reversible open/close animations and animated pin, unpin, individual deletion and history clearing transitions.
 - Persistent pins that survive clearing ordinary history.
 - Image thumbnails and larger hover previews with bounded in-memory caching (32 entries / approximately 2 MiB of cached encoded thumbnail strings).
@@ -36,15 +37,38 @@ sudo pacman -S --needed cliphist wl-clipboard python python-pillow wtype util-li
 
 ## Install
 
-From the extracted archive or a local checkout, back up any existing custom clipboard configuration, then run:
+From the extracted archive or a local checkout, close the clipboard panel, then run:
 
 ```sh
-mkdir -p ~/.config/quickshell/clipboard
-cp shell.qml clipboard_helper.py launch.sh ~/.config/quickshell/clipboard/
-sh ~/.config/quickshell/clipboard/launch.sh
+sh install.sh
 ```
 
+The installer checks dependencies, backs up an existing installation, and copies all required QML, JS and Python files into `$XDG_CONFIG_HOME/quickshell/clipboard` (default: `~/.config/quickshell/clipboard`). It preserves existing `settings.json`, pinned entries and history; it does not change Hyprland bindings. Use a separate checkout when updating.
+
 In your Hyprland keybindings, replace the existing `caelestia clipboard` command with `sh ~/.config/quickshell/clipboard/launch.sh`. For the Lua configuration on CachyOS, keep your existing binding syntax. Reload with `hyprctl reload`. Do not add a second binding for the same shortcut. Use the launch script for single-instance protection and toggling.
+
+## Settings
+
+Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG config path). Changes apply the next time the panel opens. Defaults are preserved from v2.2. Invalid or missing settings fall back to defaults.
+
+```json
+{
+  "language": "ru",
+  "width": 630,
+  "height": 440,
+  "animationScale": 1,
+  "scrollVelocity": 3000,
+  "fullTextSearch": true
+}
+```
+
+- `language`: `ru` or `en`.
+- `width`: 360–1400; `height`: 240–1000 logical pixels, constrained by available screen space.
+- `animationScale`: 0.25–2, with 1 preserving the original timings.
+- `scrollVelocity`: 300–6000 logical pixels per second.
+- `fullTextSearch`: set to `false` to use immediate preview-only search.
+
+Text contents are searched asynchronously after a 250 ms pause. Results from outdated queries are discarded; previews remain searchable immediately. The local worker examines up to 2 MiB per text entry with an 8-second search budget and reports partial results if limits or read errors are encountered. Queries travel via stdin, not command-line arguments. No full-text index is written to disk.
 
 ## Controls
 
@@ -64,6 +88,18 @@ In your Hyprland keybindings, replace the existing `caelestia clipboard` command
 Pins are stored locally in `$XDG_STATE_HOME/caelestia-clipboard/pins.sqlite3` (default: `~/.local/state/caelestia-clipboard/pins.sqlite3`). The database is not encrypted. Avoid pinning secrets. Clearing history also clears the current clipboard, but preserves pinned entries. No actual clipboard database or personal configuration is distributed.
 
 Image processing is local and sequential. Preview inputs are limited to 8 MiB and 32 million pixels; larger or unsupported images retain a placeholder. Automatic paste depends on the compositor and application accepting `wtype`; use copy-only when necessary. No measured total RAM or GPU usage is claimed.
+
+## Development and testing
+
+```sh
+python -m unittest discover -s tests -v
+node tests/test_ui_helpers.js
+sh -n launch.sh && sh -n install.sh
+```
+
+GitHub Actions runs backend tests and pure JavaScript helper tests without a live Wayland session. These checks cover bounded decoder output/timeouts, search, pins surviving a wipe, unpinning, focus-safe paste, settings and incremental row reconciliation. They do not prove QML runtime or compositor compatibility.
+
+Before merging a new release, manually verify on CachyOS/Hyprland with Caelestia Shell 2.6.0 and compatible Quickshell: startup/IPC toggles, keyboard and mouse navigation, pin/unpin, single and bulk deletion, no-bounce scrolling, image hover previews, long-text search, both languages, different monitor scales and paste into terminals and ordinary apps. Check new upstream versions separately before claiming support.
 
 ## Upstream and attribution
 
