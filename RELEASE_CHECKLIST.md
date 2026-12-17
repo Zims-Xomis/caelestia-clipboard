@@ -32,8 +32,8 @@ Intel Core i5-12600H / RTX 4050 Laptop GPU, CachyOS + Hyprland. The user reporte
 RSS includes shared mappings. PSS apportions shared pages. Short-lived helpers may be missed; GPU use and startup latency have not been independently measured. These results are not promises for other machines.
 
 ## Publication
-- [ ] Verify upstream attribution, retained notices and licensing.
-- [ ] Replace existing screenshots with screenshots using own or appropriately licensed artwork; remove unverified artwork from release assets.
-- [ ] Mark the draft PR ready and merge only after the remaining checks.
+- [ ] Further upstream attribution review (existing notices retained; not verified complete).
+- [ ] Artwork-permission review (deferred by maintainer; new media not uploaded as part of this source release).
+- [ ] Merge the accepted code into main (maintainer requested publication with remaining checks recorded as unverified).
 - [ ] Publish tag and release notes for v2.3 from the accepted commit.
 - [ ] Verify a clean installation from the release source archive.
