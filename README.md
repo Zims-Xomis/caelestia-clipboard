@@ -2,7 +2,7 @@
 
 An unofficial, standalone clipboard picker for Caelestia Shell, built with Quickshell (QML) and Python. It replaces the Fuzzel-based clipboard picker while keeping the shell's visual style.
 
-**Version 2.3 (development)** · v2.2 was tested on CachyOS with Hyprland and Caelestia Shell 2.6.0; the development branch requires visual regression testing.
+**Version 2.3 (release candidate)** · v2.2 was tested on CachyOS with Hyprland and Caelestia Shell 2.6.0; the development branch requires visual regression testing.
 
 ## Screenshots
 
@@ -44,13 +44,13 @@ From the extracted archive or a local checkout, close the clipboard panel, then 
 sh install.sh
 ```
 
-The installer checks dependencies, backs up an existing installation, and copies all required QML, JS and Python files into `$XDG_CONFIG_HOME/quickshell/clipboard` (default: `~/.config/quickshell/clipboard`). It preserves existing `settings.json`, pinned entries and history; it does not change Hyprland bindings. Use a separate checkout when updating.
+The installer checks dependencies, backs up an existing installation, and copies all required QML, JS and Python files into `$XDG_CONFIG_HOME/quickshell/clipboard` (default: `~/.config/quickshell/clipboard`). It preserves existing `settings.json`, pinned entries and history; it does not change Hyprland bindings. The installer refuses to overwrite an active panel in a normal Wayland session. Use a separate checkout when updating.
 
 In your Hyprland keybindings, replace the existing `caelestia clipboard` command with `sh ~/.config/quickshell/clipboard/launch.sh`. For the Lua configuration on CachyOS, keep your existing binding syntax. Reload with `hyprctl reload`. Do not add a second binding for the same shortcut. Use the launch script for single-instance protection and toggling.
 
 ## Settings
 
-Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG config path). Changes apply the next time the panel opens. Defaults are preserved from v2.2. Invalid or missing settings fall back to defaults.
+Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG config path). Changes apply the next time the panel opens. Defaults are preserved from v2.2. Invalid or missing settings fall back to defaults. Each field is validated independently; numeric values are clamped to the supported ranges. The example file and runtime defaults are checked for consistency in CI. To reset preferences, close the panel and back up your settings file before copying `settings.example.json` over it.
 
 ```json
 {
@@ -69,7 +69,7 @@ Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG confi
 - `scrollVelocity`: 300–6000 logical pixels per second.
 - `fullTextSearch`: set to `false` to use immediate preview-only search.
 
-Text contents are searched asynchronously after a 250 ms pause. Results from outdated queries are discarded; previews remain searchable immediately. The local worker examines up to 2 MiB per text entry with an 8-second search budget and reports partial results if limits or read errors are encountered. Queries travel via stdin, not command-line arguments. No full-text index is written to disk.
+Text contents are searched asynchronously after a 250 ms pause. Results from outdated queries are discarded; previews remain searchable immediately. For a single-word query, complete ordinary previews do not require decoding. Truncated and pinned entries, and phrases needing original whitespace, can still be checked in their original content. The local worker examines up to 2 MiB per text entry with an 8-second search budget and reports partial results if limits or read errors are encountered. Queries travel via stdin, not command-line arguments. No full-text index is written to disk.
 
 ## Controls
 
@@ -98,7 +98,7 @@ node tests/test_ui_helpers.js
 sh -n launch.sh && sh -n install.sh
 ```
 
-GitHub Actions runs backend tests and pure JavaScript helper tests without a live Wayland session. These checks cover bounded decoder output/timeouts, search, pins surviving a wipe, unpinning, focus-safe paste, settings and incremental row reconciliation. Image preview and isolated installer tests require Pillow. These checks do not prove QML runtime or compositor compatibility.
+GitHub Actions runs backend tests and pure JavaScript helper tests without a live Wayland session. These checks cover bounded decoder output/timeouts, search, pins surviving a wipe, unpinning, focus-safe paste, settings and incremental row reconciliation. Regression tests also check that 750 complete short previews require no decoder launches for an absent single-word query and that a contiguous range of rows can be removed with one model operation. These are operation-count checks, not CPU/GPU or latency benchmarks. Image preview and isolated installer tests require Pillow. These checks do not prove QML runtime or compositor compatibility.
 
 Before merging a new release, manually verify on CachyOS/Hyprland with Caelestia Shell 2.6.0 and compatible Quickshell: startup/IPC toggles, keyboard and mouse navigation, pin/unpin, single and bulk deletion, no-bounce scrolling, image hover previews, long-text search, both languages, different monitor scales and paste into terminals and ordinary apps. Check new upstream versions separately before claiming support.
 
