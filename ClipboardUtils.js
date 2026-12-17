@@ -12,7 +12,7 @@ function normalizeSettings(value) {
         height: Math.round(number(v.height, 440, 240, 1000)),
         animationScale: number(v.animationScale, 1, 0.25, 2),
         scrollVelocity: Math.round(number(v.scrollVelocity, 3000, 300, 6000)),
-        fullTextSearch: v.fullTextSearch !== false
+        fullTextSearch: typeof v.fullTextSearch === "boolean" ? v.fullTextSearch : true
     };
 }
 
@@ -46,6 +46,14 @@ function matching(key, rows, query, fullIds) {
         && (!needle || (e.displayPreview || e.preview).toLowerCase().includes(needle) || e.preview.toLowerCase().includes(needle) || fullIds[e.uid] === true));
 }
 
+// Evaluate text matching once per query, then partition by type.
+function partitionMatches(rows, query, fullIds) {
+    const all = matching("all", rows, query, fullIds);
+    const text = [], image = [];
+    for (const row of all) (row.image ? image : text).push(row);
+    return { all, text, image };
+}
+
 function sameRow(a, b) {
     return a.uid === b.uid && a.preview === b.preview && a.displayPreview === b.displayPreview && a.mime === b.mime
         && a.image === b.image && a.pinned === b.pinned && a.sourceUid === b.sourceUid;
@@ -56,10 +64,18 @@ function sameRow(a, b) {
 function reconcileRows(model, rows) {
     const wanted = new Set(rows.map(r => r.uid));
     const existing = new Set();
-    for (let j = model.count - 1; j >= 0; --j) {
+    // Remove contiguous ranges as one model operation; retain the same
+    // delegate remove transitions while reducing change notifications.
+    for (let j = model.count - 1; j >= 0;) {
         const uid = model.get(j).uid;
-        if (!wanted.has(uid)) model.remove(j);
-        else existing.add(uid);
+        if (wanted.has(uid)) {
+            existing.add(uid);
+            --j;
+            continue;
+        }
+        const end = j;
+        while (j >= 0 && !wanted.has(model.get(j).uid)) --j;
+        model.remove(j + 1, end - j);
     }
     for (let i = 0; i < rows.length; ++i) {
         const next = rows[i];
