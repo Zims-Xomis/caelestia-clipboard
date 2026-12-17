@@ -97,7 +97,7 @@ node tests/test_ui_helpers.js
 sh -n launch.sh && sh -n install.sh
 ```
 
-GitHub Actions runs backend tests and pure JavaScript helper tests without a live Wayland session. These checks cover bounded decoder output/timeouts, search, pins surviving a wipe, unpinning, focus-safe paste, settings and incremental row reconciliation. They do not prove QML runtime or compositor compatibility.
+GitHub Actions runs backend tests and pure JavaScript helper tests without a live Wayland session. These checks cover bounded decoder output/timeouts, search, pins surviving a wipe, unpinning, focus-safe paste, settings and incremental row reconciliation. Image preview and isolated installer tests require Pillow. These checks do not prove QML runtime or compositor compatibility.
 
 Before merging a new release, manually verify on CachyOS/Hyprland with Caelestia Shell 2.6.0 and compatible Quickshell: startup/IPC toggles, keyboard and mouse navigation, pin/unpin, single and bulk deletion, no-bounce scrolling, image hover previews, long-text search, both languages, different monitor scales and paste into terminals and ordinary apps. Check new upstream versions separately before claiming support.
 
