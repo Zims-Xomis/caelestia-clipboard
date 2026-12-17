@@ -20,6 +20,16 @@ for file in shell.qml clipboard_helper.py launch.sh ClipboardUtils.js ClipboardS
     [ -f "$src/$file" ] || { printf 'Missing source file: %s\n' "$file" >&2; exit 1; }
 done
 [ -f "$src/settings.example.json" ] || { printf "%s\n" "Missing settings.example.json" >&2; exit 1; }
+python3 -m json.tool "$src/settings.example.json" >/dev/null
+# Use the same lock as launch.sh to avoid mixing old and new modules
+# while the panel is running. On non-Wayland test systems this is optional.
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    exec 9>"$XDG_RUNTIME_DIR/caelestia-clipboard.lock"
+    if ! flock -n 9; then
+        printf '%s\n' 'Close the clipboard panel before installing or updating.' >&2
+        exit 1
+    fi
+fi
 mkdir -p "$(dirname -- "$dest")"
 if [ -d "$dest" ]; then
     if [ "$(CDPATH= cd -- "$dest" && pwd)" = "$src" ]; then
