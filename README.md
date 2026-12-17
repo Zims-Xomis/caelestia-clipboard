@@ -2,11 +2,11 @@
 
 An unofficial, standalone clipboard picker for Caelestia Shell, built with Quickshell (QML) and Python. It replaces the Fuzzel-based clipboard picker while keeping the shell's visual style.
 
-**Version 2.3 (release candidate)** · Standalone clipboard picker for CachyOS / Hyprland with Caelestia Shell 2.6.0. Final desktop checks and release review are tracked in the [release checklist](RELEASE_CHECKLIST.md). See the [changelog](CHANGELOG.md) for changes since 2.2.
+**Version 2.3** · Standalone clipboard picker for CachyOS / Hyprland with Caelestia Shell 2.6.0. Desktop acceptance results and remaining verification items are tracked in the [release checklist](RELEASE_CHECKLIST.md). See the [changelog](CHANGELOG.md) for changes since 2.2.
 
 ## Screenshots
 
-> Existing development screenshots are illustrative and are pending artwork-permission review. Replacement screenshots are required before the final release.
+> Existing development screenshots are illustrative and are pending artwork-permission review. Artwork permissions are unverified; the new demonstration media is not included in this source release.
 
 ![Light theme with pinned text and image entries](screenshots/light-mode.webp)
 
@@ -106,11 +106,11 @@ sh -n launch.sh && sh -n install.sh
 
 GitHub Actions runs backend tests and pure JavaScript helper tests without a live Wayland session. These checks cover bounded decoder output/timeouts, search, pins surviving a wipe, unpinning, focus-safe paste, settings and incremental row reconciliation. Regression tests also check that 750 complete short previews require no decoder launches for an absent single-word query and that a contiguous range of rows can be removed with one model operation. These are operation-count checks, not CPU/GPU or latency benchmarks. Image preview and isolated installer tests require Pillow. These checks do not prove QML runtime or compositor compatibility.
 
-Before merging a new release, manually verify on CachyOS/Hyprland with Caelestia Shell 2.6.0 and compatible Quickshell: startup/IPC toggles, keyboard and mouse navigation, pin/unpin, single and bulk deletion, no-bounce scrolling, image hover previews, long-text search, both languages, different monitor scales and paste into terminals and ordinary apps. Check new upstream versions separately before claiming support.
+For subsequent releases, manually verify on CachyOS/Hyprland with Caelestia Shell 2.6.0 and compatible Quickshell: startup/IPC toggles, keyboard and mouse navigation, pin/unpin, single and bulk deletion, no-bounce scrolling, image hover previews, long-text search, both languages, different monitor scales and paste into terminals and ordinary apps. Check new upstream versions separately before claiming support.
 
 ## Upstream and attribution
 
-This is an independent prototype, not an official Caelestia component. It uses [Caelestia Shell](https://github.com/caelestia-dots/shell) modules and [Quickshell](https://quickshell.org/). Related upstream work: [issue #1385](https://github.com/caelestia-dots/shell/issues/1385) and [PR #2359](https://github.com/caelestia-dots/shell/pull/2359).
+This is an independent project, not an official Caelestia component. It uses [Caelestia Shell](https://github.com/caelestia-dots/shell) modules and [Quickshell](https://quickshell.org/). Related upstream work: [issue #1385](https://github.com/caelestia-dots/shell/issues/1385) and [PR #2359](https://github.com/caelestia-dots/shell/pull/2359).
 
 Developed by Zims-Xomis through hands-on testing and iterative AI-assisted implementation.
 
@@ -123,4 +123,4 @@ See the [upstream repository](https://github.com/caelestia-dots/shell) for contr
 
 ## License
 
-The project source code is licensed under the [GNU General Public License v3.0](LICENSE), subject to any applicable upstream license and attribution requirements. Third-party artwork visible in screenshots is not covered by this code license. Public distribution is pending review of any remaining attribution and artwork permissions.
+The project source code is licensed under the [GNU General Public License v3.0](LICENSE), subject to any applicable upstream license and attribution requirements. Third-party artwork visible in screenshots is not covered by this code license. The remaining attribution and artwork review is deferred and has not been represented as completed.
