@@ -36,4 +36,8 @@ reconcileRows(model, []);
 assert.equal(model.count, 0);
 const found = matching("text", [row("1", "prefix"), row("2", "needle")], "needle", { "1": true });
 assert.deepEqual(normalize(found.map(r => r.uid)), ["1", "2"]);
+const previewModel = new Model([row("5", "short")]);
+reconcileRows(previewModel, [{ ...row("5", "short"), displayPreview: "short expanded" }]);
+assert.equal(previewModel.rows[0].displayPreview, "short expanded");
+assert.deepEqual(normalize(matching("text", previewModel.rows, "expanded", {}).map(r => r.uid)), ["5"]);
 console.log("UI helper tests passed");
