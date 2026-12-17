@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "ClipboardUtils.js"), "utf8"), context);
-const { normalizeSettings, label, matching, reconcileRows } = context;
+const { normalizeSettings, label, matching, reconcileRows, partitionMatches } = context;
 const normalize = value => JSON.parse(JSON.stringify(value));
 assert.deepEqual(normalize(normalizeSettings({})), {
     language: "ru", width: 630, height: 440, animationScale: 1,
@@ -21,7 +21,7 @@ class Model {
     get count() { return this.rows.length; }
     get(i) { return this.rows[i]; }
     insert(i, row) { this.rows.splice(i, 0, { ...row }); this.writes++; }
-    remove(i) { this.rows.splice(i, 1); this.writes++; }
+    remove(i, count = 1) { this.rows.splice(i, count); this.writes++; }
     move(from, to, n) { this.rows.splice(to, 0, ...this.rows.splice(from, n)); this.writes++; }
     set(i, row) { this.rows[i] = { ...row }; this.writes++; }
 }
@@ -40,4 +40,16 @@ const previewModel = new Model([row("5", "short")]);
 reconcileRows(previewModel, [{ ...row("5", "short"), displayPreview: "short expanded" }]);
 assert.equal(previewModel.rows[0].displayPreview, "short expanded");
 assert.deepEqual(normalize(matching("text", previewModel.rows, "expanded", {}).map(r => r.uid)), ["5"]);
+const settings = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "settings.example.json"), "utf8"));
+assert.deepEqual(normalize(normalizeSettings({})), settings);
+assert.equal(normalizeSettings({fullTextSearch: "false"}).fullTextSearch, true);
+assert.equal(normalizeSettings({fullTextSearch: false}).fullTextSearch, false);
+const partition = partitionMatches([row("1", "needle"), {...row("2", "needle"), image: true}], "needle", {});
+assert.deepEqual(normalize(partition.all.map(r => r.uid)), ["1", "2"]);
+assert.deepEqual(normalize(partition.text.map(r => r.uid)), ["1"]);
+assert.deepEqual(normalize(partition.image.map(r => r.uid)), ["2"]);
+const largeModel = new Model(Array.from({length: 750}, (_, i) => row(String(i))));
+reconcileRows(largeModel, largeModel.rows.slice(0, 5));
+assert.equal(largeModel.writes, 1);
+assert.equal(largeModel.count, 5);
 console.log("UI helper tests passed");
