@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3 — release candidate
+## 2.3
 
 ### Interface
 - Use the individual row removal transition when clearing ordinary history.
@@ -23,7 +23,7 @@
 
 ### Compatibility
 - Target: CachyOS / Hyprland with Caelestia Shell 2.6.0 and compatible Quickshell.
-- Full desktop regression testing and screenshot attribution review remain release gates. No new compositor or upstream version compatibility is claimed.
+- The developer confirmed the interactive acceptance checks on the target setup. Additional configuration and installation checks and artwork review remain unverified. No new compositor or upstream version compatibility is claimed.
 
 ## 2.2
 
