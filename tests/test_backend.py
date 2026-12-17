@@ -1,4 +1,5 @@
 """Backend regression tests; no Wayland session or clipboard required."""
+import base64
 import contextlib
 import io
 import json
@@ -9,6 +10,8 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+
+from PIL import Image
 
 import clipboard_helper as helper
 
@@ -83,6 +86,28 @@ class BackendTests(unittest.TestCase):
             with self.assertRaises(subprocess.TimeoutExpired):
                 helper.raw('2', 16, timeout=0.15)
             self.assertLess(time.monotonic()-started, 2)
+
+    def test_preview_scales_and_preserves_alpha(self):
+        image = Image.new('RGBA', (400, 300), (12, 34, 56, 128))
+        buf = io.BytesIO()
+        image.save(buf, format='PNG')
+        with patch.object(helper, 'raw', return_value=buf.getvalue()), patch.object(helper.os, 'nice'), contextlib.redirect_stdout(io.StringIO()) as out:
+            helper.resized_preview('1', helper.PREVIEW_SIZES['thumb'])
+        with Image.open(io.BytesIO(base64.b64decode(out.getvalue()))) as preview:
+            self.assertEqual(preview.mode, 'RGBA')
+            self.assertEqual(preview.size, (160, 120))
+            self.assertEqual(preview.getpixel((0, 0))[3], 128)
+
+    def test_oversized_preview_is_skipped(self):
+        with patch.object(helper, 'MAX_PREVIEW', 4), patch.object(helper, 'raw', return_value=b'12345'), patch.object(helper.os, 'nice'), contextlib.redirect_stdout(io.StringIO()) as out:
+            helper.resized_preview('1', helper.PREVIEW_SIZES['thumb'])
+        self.assertEqual(out.getvalue(), '')
+
+    def test_copy_preserves_image_mime(self):
+        with patch.object(helper, 'raw', return_value=b'png bytes'), patch.object(helper.sp, 'run') as run:
+            helper.main(['copy','1','png'])
+        self.assertEqual(run.call_args.args[0], ['wl-copy','--type','image/png'])
+        self.assertEqual(run.call_args.kwargs['input'], b'png bytes')
 
     def test_paste_aborts_when_focus_changed(self):
         with patch.object(helper.time, 'sleep'), patch.object(helper, 'active', return_value={'address':'0x2'}), patch.object(helper.sp, 'run') as run:
