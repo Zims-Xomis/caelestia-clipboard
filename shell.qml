@@ -209,6 +209,8 @@ ShellRoot {
             if (!confirmWipe) { confirmWipe = true; search.forceActiveFocus(); return; }
             confirmWipe = false;
             status = "";
+            hidePreview();
+            if (results) results.cancelFlick();
             wipe.running = true;
         }
         function matching(key, rows, query) {
@@ -393,7 +395,10 @@ ShellRoot {
             onExited: (code, exitStatus) => {
                 if (code === 0) {
                     win.wipingView = true;
-                    clearAnimation.start();
+                    // Remove the rows from the model exactly as for a single deletion.
+                    // Pinned rows remain in place and use the normal displaced transition.
+                    win.entries = win.entries.filter(e => e.pinned);
+                    wipeSettle.restart();
                 } else {
                     win.status = "Не удалось очистить буфер";
                     win.refresh();
@@ -413,25 +418,18 @@ ShellRoot {
                 win.outgoingFilter = "";
             }
         }
-        SequentialAnimation {
-            id: clearAnimation
-            ParallelAnimation {
-                NumberAnimation { target: pagesViewport; property: "opacity"; to: 0; duration: 190; easing.type: Easing.InCubic }
-                NumberAnimation { target: listShift; property: "y"; to: 24; duration: 210; easing.type: Easing.InCubic }
-            }
-            ScriptAction { script: {
-                win.entries = win.entries.filter(e => e.pinned);
+        Timer {
+            id: wipeSettle
+            // Allow the shared remove (210 ms) and removeDisplaced (280 ms)
+            // transitions to finish before refreshing the history.
+            interval: 300
+            repeat: false
+            onTriggered: {
                 win.resetThumbCache();
-                search.clear();
-                win.filter = "all";
-                listShift.y = -10;
+                win.wipingView = false;
                 win.refresh();
-            } }
-            ParallelAnimation {
-                NumberAnimation { target: pagesViewport; property: "opacity"; to: 1; duration: 240; easing.type: Easing.OutCubic }
-                NumberAnimation { target: listShift; property: "y"; to: 0; duration: 320; easing.type: Easing.OutBack }
+                if (!win.closing) search.forceActiveFocus();
             }
-            onFinished: { win.wipingView = false; search.forceActiveFocus(); }
         }
         HyprlandFocusGrab {
             id: grab
@@ -620,7 +618,6 @@ ShellRoot {
                             id: pagesViewport
                             anchors.fill: parent
                             clip: true
-                            transform: Translate { id: listShift }
                             Repeater {
                                 id: filterPages
                                 model: ["all", "text", "image"]
@@ -648,7 +645,7 @@ ShellRoot {
                                         property bool pinScrollPending: false
                                         // Keep the pointer in the stationary page's coordinate system,
                                         // not in the moving Flickable.contentItem. Hit-test real delegates
-                                        // after each change of the visual content transform, even during rebound.
+                                        // after each change of the visual content transform.
                                         property bool pointerTracking: true
                                         property bool pointerHit: true
                                         property point lastPointer: Qt.point(-1, -1)
@@ -711,10 +708,9 @@ ShellRoot {
                                         }
                                         onContentYChanged: queuePointerSelection()
                                         onOriginYChanged: queuePointerSelection()
-                                        onVerticalOvershootChanged: queuePointerSelection()
                                         onMovingChanged: queuePointerSelection()
                                         onMovementStarted: {
-                                            if (!resettingRebound && !pinScrollPending && listPointer.hovered) resumePointerScroll();
+                                            if (!pinScrollPending && listPointer.hovered) resumePointerScroll();
                                         }
                                         onMovementEnded: queuePointerSelection()
                                         Connections {
@@ -851,32 +847,11 @@ ShellRoot {
                                                 NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                                             }
                                         }
-                                        // Match the native launcher's scrolling physics.
+                                        // Smooth native kinetic scrolling with hard bounds and no corrective flicks.
                                         maximumFlickVelocity: 3000
                                         flickableDirection: Flickable.VerticalFlick
-                                        boundsBehavior: Flickable.DragAndOvershootBounds
-                                        boundsMovement: Flickable.FollowBoundsBehavior
-                                        property bool resettingRebound: false
-                                        rebound: Transition {
-                                            onRunningChanged: {
-                                                if (!running && !pageList.resettingRebound && !pageList.pinScrollPending && page.activePage && !win.busy) {
-                                                    pageList.resettingRebound = true;
-                                                    pageList.flick(0, 1);
-                                                    pageList.flick(0, -1);
-                                                    Qt.callLater(() => { pageList.cancelFlick(); pageList.queuePointerSelection(); });
-                                                }
-                                            }
-                                            NumberAnimation {
-                                                properties: "x,y"
-                                                duration: Tokens.anim.durations.expressiveDefaultSpatial
-                                                easing: Tokens.anim.expressiveDefaultSpatial
-                                            }
-                                        }
-                                        Timer {
-                                            running: pageList.resettingRebound
-                                            interval: 10
-                                            onTriggered: pageList.resettingRebound = false
-                                        }
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        boundsMovement: Flickable.StopAtBounds
                                         delegate: Rectangle {
                                             id: entryRow
                                             required property string uid
@@ -889,7 +864,7 @@ ShellRoot {
                                             width: pageList.width
                                             height: pageList.rowHeight
                                             radius: 16
-                                            // During a flick/rebound the highlight travels with its own
+                                            // During scrolling the highlight travels with its own
                                             // delegate, never as a separate animated list item.
                                             color: pageList.pointerTracking && selected ? win.layerShade("surfaceContainer", "#25212c", 1) : "transparent"
                                             readonly property color ink: win.shade("onSurface", "#e8e0ef")
@@ -1036,7 +1011,7 @@ ShellRoot {
                                             }
                                         }
                                     }
-                                    // Independent scrollbar: the list may overshoot, the thumb may not.
+                                    // Independent scrollbar stays within the list bounds.
                                     Item {
                                         id: scrollBar
                                         anchors.top: parent.top
@@ -1110,7 +1085,7 @@ ShellRoot {
                                     Column {
                                         anchors.centerIn: parent
                                         spacing: 10
-                                        visible: pageList.count === 0
+                                        visible: pageList.count === 0 && !win.wipingView
                                         Text {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             text: win.entries.length === 0 ? "inventory_2" : page.modelData === "image" ? "hide_image" : "search_off"
