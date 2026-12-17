@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local pin storage and clipboard operations. No daemon or network."""
 import base64
+from contextlib import closing, contextmanager
 import json
 import io
 import os
@@ -16,6 +17,7 @@ import uuid
 os.umask(0o077)
 STATE = Path(os.environ.get('XDG_STATE_HOME') or Path.home()/'.local/state')/'caelestia-clipboard'
 MAX_PIN = 64*1024*1024
+MAX_PIN_STORAGE = 256*1024*1024
 MAX_PREVIEW = 8*1024*1024
 MAX_IMAGE_PIXELS = 32_000_000
 MAX_SEARCH_BYTES = 2*1024*1024
@@ -32,6 +34,12 @@ def db():
     conn = sqlite3.connect(STATE/'pins.sqlite3', timeout=5)
     conn.execute('CREATE TABLE IF NOT EXISTS pins (uid TEXT PRIMARY KEY, source_uid TEXT, preview TEXT NOT NULL, mime TEXT NOT NULL, payload BLOB NOT NULL, created INTEGER NOT NULL)')
     return conn
+
+@contextmanager
+def pin_db():
+    # sqlite3's transaction context does not close the connection itself.
+    with closing(db()) as conn, conn:
+        yield conn
 
 def active():
     try:
@@ -57,7 +65,7 @@ def history(timeout=15, extended=False):
 
 def raw(uid, limit=None, timeout=15):
     if uid.startswith('p-'):
-        with db() as c:
+        with pin_db() as c:
             record=c.execute('SELECT '+('substr(payload,1,?)' if limit else 'payload')+' FROM pins WHERE uid=?', (limit+1,uid) if limit else (uid,)).fetchone()
         if record is None: raise ValueError('pin missing')
         return record[0]
@@ -92,6 +100,7 @@ def raw(uid, limit=None, timeout=15):
 def search_matches(query, rows, deadline):
     """Return matching IDs, not payloads. Bound memory and work per search."""
     needle = query.casefold()
+    single_word = not any(ch.isspace() for ch in query)
     ids = []
     complete = True
     for entry in rows:
@@ -99,6 +108,13 @@ def search_matches(query, rows, deadline):
             ids.append(entry['uid'])
             continue
         if entry['image']:
+            continue
+        # Cliphist normalizes whitespace and appends an ellipsis when it
+        # truncates a preview. For a single non-whitespace query, a complete
+        # preview is sufficient; avoid starting a decoder for that entry.
+        # Pinned previews may be from an older configuration, so keep decoding them.
+        if (not entry['pinned'] and not entry['preview'].endswith('…')
+                and single_word):
             continue
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -122,7 +138,7 @@ def text_display_preview(data):
     return text[:DISPLAY_PREVIEW_CHARS] + ('…' if truncated else '')
 
 def list_entries(timeout=15, extended=True):
-    with db() as c:
+    with pin_db() as c:
         pins = c.execute('SELECT uid,source_uid,preview,mime, CASE WHEN mime = \'\' THEN substr(payload,1,?) ELSE NULL END FROM pins ORDER BY created DESC',
                          (DISPLAY_PREVIEW_BYTES+1 if extended else 0,)).fetchall()
     hidden = {(source,preview) for _,source,preview,_,_ in pins if source}
@@ -133,7 +149,8 @@ def list_entries(timeout=15, extended=True):
             entry['displayPreview'] = text_display_preview(payload) or preview
         rows.append(entry)
     regular = [r for r in history(timeout=timeout) if (r['uid'],r['preview']) not in hidden]
-    if extended and any(not r['image'] for r in regular):
+    if extended and any(not r['image'] and r['preview'].endswith('…')
+                        and len(r['preview']) <= DISPLAY_PREVIEW_CHARS for r in regular):
         try:
             long_rows = {r['uid']: r for r in history(timeout=min(timeout, 3), extended=True)}
             for entry in regular:
@@ -199,17 +216,17 @@ def main(args):
         if not entry: raise ValueError('entry missing')
         data=raw(uid,MAX_PIN)
         if not data or len(data)>MAX_PIN: raise ValueError('entry exceeds 64 MiB or is empty')
-        with db() as c:
+        with pin_db() as c:
             if c.execute('SELECT 1 FROM pins WHERE payload=? AND mime=? LIMIT 1',(data,entry['mime'])).fetchone():
                 raise ValueError('entry is already pinned')
-            if c.execute('SELECT COALESCE(SUM(length(payload)),0) FROM pins').fetchone()[0]+len(data)>256*1024*1024: raise ValueError('pin storage limit')
+            if c.execute('SELECT COALESCE(SUM(length(payload)),0) FROM pins').fetchone()[0]+len(data)>MAX_PIN_STORAGE: raise ValueError('pin storage limit')
             c.execute('INSERT INTO pins VALUES (?,?,?,?,?,?)',('p-'+uuid.uuid4().hex,uid,entry['preview'],entry['mime'],data,time.time_ns()))
     elif action=='unpin':
         uid=a[0]
         data=raw(uid)
         # Restore to regular history first, even if it had been wiped.
         run(['cliphist','store'],data)
-        with db() as c: c.execute('DELETE FROM pins WHERE uid=?',(uid,))
+        with pin_db() as c: c.execute('DELETE FROM pins WHERE uid=?',(uid,))
     elif action=='copy':
         uid,mime=a
         data=raw(uid)
@@ -221,7 +238,7 @@ def main(args):
     elif action=='wipe':
         run(['wl-copy','--clear'])
         run(['cliphist','wipe'])
-        with db() as c: c.execute('UPDATE pins SET source_uid=NULL')
+        with pin_db() as c: c.execute('UPDATE pins SET source_uid=NULL')
     elif action=='paste':
         address,window_class=a
         if not address or address=='0x0': return
