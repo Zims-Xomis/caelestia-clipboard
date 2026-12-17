@@ -289,10 +289,8 @@ ShellRoot {
             if (results) results.cancelFlick();
             wipe.running = true;
         }
-        function matching(key, rows, query) {
-            return Utils.matching(key, rows, query, fullTextIds);
-        }
-        readonly property var matches: matching(filter, entries, search.text)
+        readonly property var filteredRows: Utils.partitionMatches(entries, search.text, fullTextIds)
+        readonly property var matches: filteredRows[filter]
 
         function clamp01(v) { return Math.max(0, Math.min(1, v)); }
         function shade(key, fallback) {
@@ -738,7 +736,7 @@ ShellRoot {
                                         height: parent.height
                                         interactive: !win.busy && page.activePage && !pinScrollPending
                                         model: ListModel { id: rowModel }
-                                        readonly property var desiredRows: page.shown ? win.matching(page.modelData, win.entries, search.text) : []
+                                        readonly property var desiredRows: page.shown ? win.filteredRows[page.modelData] : []
                                         property bool modelReady: false
                                         property bool pinScrollPending: false
                                         // Keep the pointer in the stationary page's coordinate system,
