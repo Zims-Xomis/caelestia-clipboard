@@ -2,9 +2,11 @@
 
 An unofficial, standalone clipboard picker for Caelestia Shell, built with Quickshell (QML) and Python. It replaces the Fuzzel-based clipboard picker while keeping the shell's visual style.
 
-**Version 2.3 (release candidate)** · v2.2 was tested on CachyOS with Hyprland and Caelestia Shell 2.6.0; the development branch requires visual regression testing.
+**Version 2.3 (release candidate)** · Standalone clipboard picker for CachyOS / Hyprland with Caelestia Shell 2.6.0. Final desktop checks and release review are tracked in the [release checklist](RELEASE_CHECKLIST.md). See the [changelog](CHANGELOG.md) for changes since 2.2.
 
 ## Screenshots
+
+> Existing development screenshots are illustrative and are pending artwork-permission review. Replacement screenshots are required before the final release.
 
 ![Light theme with pinned text and image entries](screenshots/light-mode.webp)
 
@@ -48,6 +50,10 @@ The installer checks dependencies, backs up an existing installation, and copies
 
 In your Hyprland keybindings, replace the existing `caelestia clipboard` command with `sh ~/.config/quickshell/clipboard/launch.sh`. For the Lua configuration on CachyOS, keep your existing binding syntax. Reload with `hyprctl reload`. Do not add a second binding for the same shortcut. Use the launch script for single-instance protection and toggling.
 
+## Upgrade and rollback
+
+To upgrade, close the panel and run `sh install.sh` again from the updated checkout. The installer prints the backup directory. To roll back, close the panel, move the current installation to a separate directory, and restore the printed backup to the original installation path. Do not overwrite or delete the separate pin database or Cliphist history. The installer does not change either database.
+
 ## Settings
 
 Edit `~/.config/quickshell/clipboard/settings.json` (or the equivalent XDG config path). Changes apply the next time the panel opens. Defaults are preserved from v2.2. Invalid or missing settings fall back to defaults. Each field is validated independently; numeric values are clamped to the supported ranges. The example file and runtime defaults are checked for consistency in CI. To reset preferences, close the panel and back up your settings file before copying `settings.example.json` over it.
@@ -88,7 +94,7 @@ Text contents are searched asynchronously after a 250 ms pause. Results from out
 
 Pins are stored locally in `$XDG_STATE_HOME/caelestia-clipboard/pins.sqlite3` (default: `~/.local/state/caelestia-clipboard/pins.sqlite3`). The database is not encrypted. Avoid pinning secrets. Clearing history also clears the current clipboard, but preserves pinned entries. No actual clipboard database or personal configuration is distributed.
 
-Image processing is local and sequential. Preview inputs are limited to 8 MiB and 32 million pixels; larger or unsupported images retain a placeholder. Automatic paste depends on the compositor and application accepting `wtype`; use copy-only when necessary. No measured total RAM or GPU usage is claimed.
+Image processing is local and sequential. Preview inputs are limited to 8 MiB and 32 million pixels; larger or unsupported images retain a placeholder. Automatic paste depends on the compositor and application accepting `wtype`; use copy-only when necessary. An informal RC measurement on one developer laptop is recorded in the [release checklist](RELEASE_CHECKLIST.md), with RSS/PSS and CPU sampling caveats. GPU usage is not measured; no general resource-use guarantees are made.
 
 ## Development and testing
 
