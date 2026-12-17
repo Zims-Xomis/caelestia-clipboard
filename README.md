@@ -18,6 +18,11 @@ An unofficial standalone replacement for the Fuzzel-based clipboard picker, buil
 
 Tested on CachyOS / Hyprland with Caelestia Shell 2.6.0. See the [changelog](CHANGELOG.md) and [release checklist](RELEASE_CHECKLIST.md) for changes and verification details.
 
+
+## Video demonstration
+
+https://github.com/user-attachments/assets/2109bd73-3b75-42b3-b91e-f110965ecd2b
+
 ## Screenshots
 
 > Screenshots show version 2.3 in a demonstration configuration. Permissions for third-party artwork visible in the screenshots and demonstration video have not been verified.
