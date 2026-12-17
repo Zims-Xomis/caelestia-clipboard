@@ -130,7 +130,9 @@ ShellRoot {
         property var pasteTarget: null
         property bool autoPaste: false
         property string hoverSource: ""
+        property string hoverLargeSource: ""
         property string hoverOwner: ""
+        property int hoverRevision: 0
         property int thumbEpoch: 0
         property var thumbUsers: ({})
         property var thumbCache: new Map()
@@ -143,7 +145,18 @@ ShellRoot {
         property int imageExitCode: -1
         property string imageOutput: ""
         signal thumbnailReady(string key, string uri)
-        function hidePreview() { hoverSource = ""; hoverOwner = ""; largeRequest = null; }
+        function clearPreviewImages() {
+            if (hoverOwner) return;
+            hoverSource = "";
+            hoverLargeSource = "";
+        }
+        function hidePreview() {
+            hoverRevision += 1;
+            hoverOwner = "";
+            largeRequest = null;
+            // Keep the displayed image throughout the closing fade.
+            if (enlargedPreview.opacity === 0) clearPreviewImages();
+        }
         function requestThumb(key, uid) {
             thumbUsers[key] = (thumbUsers[key] || 0) + 1;
             if (thumbCache.has(key)) {
@@ -178,8 +191,11 @@ ShellRoot {
             }
         }
         function requestLarge(key, uid, fallback) {
-            hoverOwner = uid; hoverSource = fallback;
-            largeRequest = {key: key, uid: uid, kind: "large"};
+            hoverRevision += 1;
+            hoverLargeSource = "";
+            hoverSource = fallback;
+            hoverOwner = uid;
+            largeRequest = {key: key, uid: uid, kind: "large", revision: hoverRevision};
             Qt.callLater(startImageJob);
         }
         function startImageJob() {
@@ -209,7 +225,9 @@ ShellRoot {
                 if (job.kind === "thumb") {
                     cacheThumb(job.key, uri);
                     thumbnailReady(job.key, uri);
-                } else if (!closing && uri && hoverOwner === job.uid && hoverSource) hoverSource = uri;
+                } else if (!closing && uri && hoverOwner === job.uid && job.revision === hoverRevision) {
+                    hoverLargeSource = uri;
+                }
             }
             Qt.callLater(startImageJob);
         }
@@ -1182,14 +1200,29 @@ ShellRoot {
                     color: win.shade("surfaceContainerHighest", "#453e4c")
                     border.width: 1; border.color: win.shade("outlineVariant", "#655c70")
                     visible: opacity > 0
-                    opacity: win.hoverSource && !win.closing ? 1 : 0
+                    opacity: win.hoverOwner && !win.closing && (fallbackImage.status === Image.Ready || largeImage.status === Image.Ready) ? 1 : 0
+                    onOpacityChanged: if (opacity === 0 && !win.hoverOwner) win.clearPreviewImages()
                     scale: opacity > 0 ? 1 : 0.96
                     Behavior on opacity { NumberAnimation { duration: win.ms(150); easing.type: Easing.OutCubic } }
                     Behavior on scale { NumberAnimation { duration: win.ms(180); easing.type: Easing.OutCubic } }
+                    // Keep the low-resolution image visible while the larger
+                    // one decodes. Switch only when the replacement is ready,
+                    // without showing the empty background between frames.
                     Image {
+                        id: fallbackImage
                         anchors.fill: parent; anchors.margins: 8
                         source: win.hoverSource
                         asynchronous: true; cache: false
+                        visible: status === Image.Ready && largeImage.status !== Image.Ready
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.width: 192; sourceSize.height: 120
+                    }
+                    Image {
+                        id: largeImage
+                        anchors.fill: parent; anchors.margins: 8
+                        source: win.hoverLargeSource
+                        asynchronous: true; cache: false
+                        visible: status === Image.Ready
                         fillMode: Image.PreserveAspectFit
                         sourceSize.width: 600; sourceSize.height: 420
                     }
