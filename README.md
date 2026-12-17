@@ -17,8 +17,8 @@ Screenshots are from a temporary demonstration configuration; normal focus-loss 
 ## Features
 
 - Dynamic Caelestia colours, light/dark themes and a bottom-aligned panel.
-- Search, text/image filters, kinetic scrolling and elastic bounds.
-- Reversible open/close animations and animated pin, unpin and delete transitions.
+- Search, text/image filters and smooth kinetic scrolling without edge bounce.
+- Reversible open/close animations and animated pin, unpin, individual deletion and history clearing transitions.
 - Persistent pins that survive clearing ordinary history.
 - Image thumbnails and larger hover previews with bounded in-memory caching (32 entries / approximately 2 MiB of cached encoded thumbnail strings).
 - Copy-only mode and best-effort automatic paste into the previously focused window.
@@ -74,7 +74,7 @@ Developed by Zims-Xomis through hands-on testing and iterative AI-assisted imple
 The following portions of `shell.qml` adapt techniques from Caelestia Shell v2.6.0 (GPL-3.0). Credit belongs to the respective upstream contributors:
 
 - [services/Colours.qml](https://github.com/caelestia-dots/shell/blob/v2.6.0/services/Colours.qml): luminance-based colour adjustment and transparency handling, adapted for this standalone panel.
-- [components/containers/StyledListView.qml](https://github.com/caelestia-dots/shell/blob/v2.6.0/components/containers/StyledListView.qml): elastic rebound and corrective flick handling, adapted for the clipboard list.
+- [components/containers/StyledListView.qml](https://github.com/caelestia-dots/shell/blob/v2.6.0/components/containers/StyledListView.qml): elastic rebound and corrective flick handling, adapted in the original v2.2 implementation; these effects were subsequently removed in favour of bounded scrolling.
 
 See the [upstream repository](https://github.com/caelestia-dots/shell) for contributor history and its license. Further attribution review may be needed. Artwork permissions for the screenshots remain unverified.
 
