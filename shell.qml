@@ -901,7 +901,7 @@ ShellRoot {
                                         spacing: 4
                                         // A uniform row height lets ListView find both bounds accurately.
                                         // Mixed rows retain a full 60px thumbnail with 4px breathing room.
-                                        readonly property int rowHeight: page.modelData === "text" ? 50 : page.modelData === "image" ? 76 : 68
+                                        readonly property int rowHeight: page.modelData === "image" ? 76 : 68
                                         readonly property real exactContentHeight: count > 0 ? count * rowHeight + (count - 1) * spacing : 0
                                         highlightFollowsCurrentItem: false
                                         highlight: Rectangle {
@@ -927,6 +927,7 @@ ShellRoot {
                                             id: entryRow
                                             required property string uid
                                             required property string preview
+                                            required property string displayPreview
                                             required property string mime
                                             required property bool image
                                             required property bool pinned
@@ -1021,7 +1022,21 @@ ShellRoot {
                                                 }
 
                                             }
-                                            Text { anchors.left: glyph.right; anchors.leftMargin: 12; anchors.right: pinButton.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: entryRow.modelData.image ? win.label("image") + (entryRow.modelData.preview.match(/\d+x\d+/) ? " · " + entryRow.modelData.preview.match(/\d+x\d+/)[0].replace("x", " × ") : "") : (entryRow.modelData.preview || win.label("emptyEntry")); textFormat: Text.PlainText; elide: Text.ElideRight; color: entryRow.ink; font.family: "Rubik"; font.pixelSize: 14 }
+                                            Text {
+                                                anchors.left: glyph.right
+                                                anchors.leftMargin: 12
+                                                anchors.right: pinButton.left
+                                                anchors.rightMargin: 8
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: entryRow.image ? win.label("image") + (entryRow.preview.match(/\d+x\d+/) ? " · " + entryRow.preview.match(/\d+x\d+/)[0].replace("x", " × ") : "") : (entryRow.displayPreview || entryRow.preview || win.label("emptyEntry"))
+                                                textFormat: Text.PlainText
+                                                wrapMode: entryRow.image ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
+                                                maximumLineCount: entryRow.image ? 1 : 3
+                                                elide: Text.ElideRight
+                                                color: entryRow.ink
+                                                font.family: "Rubik"
+                                                font.pixelSize: 14
+                                            }
                                             Rectangle {
                                                 id: pinButton
                                                 anchors.right: removeButton.left; anchors.rightMargin: 3; anchors.verticalCenter: parent.verticalCenter
