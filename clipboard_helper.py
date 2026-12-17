@@ -19,6 +19,8 @@ MAX_PIN = 64*1024*1024
 MAX_PREVIEW = 8*1024*1024
 MAX_IMAGE_PIXELS = 32_000_000
 MAX_SEARCH_BYTES = 2*1024*1024
+DISPLAY_PREVIEW_CHARS = 1024
+DISPLAY_PREVIEW_BYTES = 8192
 SEARCH_SECONDS = 8
 PREVIEW_SIZES = {"thumb": (192, 120), "large": (600, 420)}
 
@@ -43,11 +45,12 @@ def row(uid, preview, mime=None, pinned=False):
         m = re.search(r'^\[\[ binary data .*\b(png|jpe?g|gif|webp|bmp|tiff)\b',preview,re.I)
         mime = m.group(1).lower() if m else ''
         if mime == 'jpg': mime = 'jpeg'
-    return dict(uid=uid, preview=preview, image=bool(mime), mime=mime, pinned=pinned, sourceUid="")
+    return dict(uid=uid, preview=preview, displayPreview=preview, image=bool(mime), mime=mime, pinned=pinned, sourceUid="")
 
-def history(timeout=15):
+def history(timeout=15, extended=False):
     rows=[]
-    for line in run(['cliphist','list'], timeout=timeout).decode('utf-8','replace').splitlines():
+    command = ['cliphist', '-preview-width', str(DISPLAY_PREVIEW_CHARS), 'list'] if extended else ['cliphist','list']
+    for line in run(command, timeout=timeout).decode('utf-8','replace').splitlines():
         uid, sep, preview = line.partition('\t')
         if sep and uid.isdecimal(): rows.append(row(uid,preview))
     return rows
@@ -111,12 +114,40 @@ def search_matches(query, rows, deadline):
             complete = False
     return {'ids': ids, 'complete': complete}
 
-def list_entries(timeout=15):
+def text_display_preview(data):
+    # Match the one-paragraph presentation of cliphist, without reading a
+    # whole pinned payload into memory just to render three lines.
+    text = ' '.join(data[:DISPLAY_PREVIEW_BYTES].decode('utf-8', 'replace').split())
+    truncated = len(data) > DISPLAY_PREVIEW_BYTES or len(text) > DISPLAY_PREVIEW_CHARS
+    return text[:DISPLAY_PREVIEW_CHARS] + ('…' if truncated else '')
+
+def list_entries(timeout=15, extended=True):
     with db() as c:
-        pins = c.execute('SELECT uid,source_uid,preview,mime FROM pins ORDER BY created DESC').fetchall()
-    hidden = {(source,preview) for _,source,preview,_ in pins if source}
-    rows = [dict(row(uid,preview,mime,True), sourceUid=source or "") for uid,source,preview,mime in pins]
-    rows.extend(r for r in history(timeout=timeout) if (r['uid'],r['preview']) not in hidden)
+        pins = c.execute('SELECT uid,source_uid,preview,mime, CASE WHEN mime = \'\' THEN substr(payload,1,?) ELSE NULL END FROM pins ORDER BY created DESC',
+                         (DISPLAY_PREVIEW_BYTES+1 if extended else 0,)).fetchall()
+    hidden = {(source,preview) for _,source,preview,_,_ in pins if source}
+    rows = []
+    for uid,source,preview,mime,payload in pins:
+        entry = dict(row(uid,preview,mime,True), sourceUid=source or "")
+        if extended and not mime and payload:
+            entry['displayPreview'] = text_display_preview(payload) or preview
+        rows.append(entry)
+    regular = [r for r in history(timeout=timeout) if (r['uid'],r['preview']) not in hidden]
+    if extended and any(not r['image'] for r in regular):
+        try:
+            long_rows = {r['uid']: r for r in history(timeout=min(timeout, 3), extended=True)}
+            for entry in regular:
+                other = long_rows.get(entry['uid'])
+                # Keep the original preview for pin identity and older databases.
+                # A changed/reused ID must not pick up an unrelated preview.
+                short = entry['preview']
+                if not entry['image'] and other and not other['image']:
+                    long = other['preview']
+                    if short == long or (short.endswith('…') and long.startswith(short[:-1])):
+                        entry['displayPreview'] = long
+        except (ValueError, OSError, sp.SubprocessError):
+            pass  # Older cliphist builds or a busy history still show the short preview.
+    rows.extend(regular)
     return rows
 
 def resized_preview(uid, size):
@@ -160,7 +191,7 @@ def main(args):
         if not isinstance(query, str) or not query or len(query) > 4096:
             raise ValueError('invalid search query')
         deadline = time.monotonic() + SEARCH_SECONDS
-        rows = list_entries(timeout=min(SEARCH_SECONDS, 3))
+        rows = list_entries(timeout=min(SEARCH_SECONDS, 3), extended=False)
         print(json.dumps(search_matches(query, rows, deadline)))
     elif action=='pin':
         uid=a[0]
