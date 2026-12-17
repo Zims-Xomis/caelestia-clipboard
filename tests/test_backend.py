@@ -32,6 +32,33 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(rows[0]['image'])
         self.assertEqual(rows[1]['mime'], 'png')
 
+    def test_expanded_preview_preserves_pin_identity(self):
+        short = 'a' * 100 + '…'
+        long = 'a' * 100 + ' additional text'
+        with contextlib.closing(helper.db()) as conn:
+            conn.execute('INSERT INTO pins VALUES (?,?,?,?,?,?)',
+                         ('p-test','1',short,'',long.encode(),1))
+            conn.commit()
+        regular = [helper.row('1',short), helper.row('2',short), helper.row('3','short')]
+        expanded = [helper.row('1',long), helper.row('2',long), helper.row('3','unrelated')]
+        with patch.object(helper, 'history', side_effect=[regular,expanded]):
+            entries = helper.list_entries()
+        self.assertEqual([r['uid'] for r in entries], ['p-test','2','3'])
+        self.assertEqual(entries[0]['preview'], short)
+        self.assertEqual(entries[0]['displayPreview'], long)
+        self.assertEqual(entries[1]['preview'], short)
+        self.assertEqual(entries[1]['displayPreview'], long)
+        self.assertEqual(entries[2]['displayPreview'], 'short')
+
+    def test_long_preview_fallback_and_limit(self):
+        row = helper.row('2','short')
+        with patch.object(helper, 'history', side_effect=[[row],subprocess.CalledProcessError(1,'cliphist')]):
+            self.assertEqual(helper.list_entries()[0]['displayPreview'], 'short')
+        self.assertEqual(helper.text_display_preview(b'one\n  two'), 'one two')
+        value = helper.text_display_preview(b'a'*10000)
+        self.assertEqual(len(value), helper.DISPLAY_PREVIEW_CHARS+1)
+        self.assertTrue(value.endswith('…'))
+
     def test_full_search_and_image_skip(self):
         rows = [helper.row('1', 'short'), helper.row('2', 'other'),
                 helper.row('3', '[[ binary data 192x120 png ]]')]
