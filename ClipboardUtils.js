@@ -43,11 +43,11 @@ function label(key, language) {
 function matching(key, rows, query, fullIds) {
     const needle = query.toLowerCase();
     return rows.filter(e => (key === "all" || (key === "image" ? e.image : !e.image))
-        && (!needle || e.preview.toLowerCase().includes(needle) || fullIds[e.uid] === true));
+        && (!needle || (e.displayPreview || e.preview).toLowerCase().includes(needle) || e.preview.toLowerCase().includes(needle) || fullIds[e.uid] === true));
 }
 
 function sameRow(a, b) {
-    return a.uid === b.uid && a.preview === b.preview && a.mime === b.mime
+    return a.uid === b.uid && a.preview === b.preview && a.displayPreview === b.displayPreview && a.mime === b.mime
         && a.image === b.image && a.pinned === b.pinned && a.sourceUid === b.sourceUid;
 }
 
