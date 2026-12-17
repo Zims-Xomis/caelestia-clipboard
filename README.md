@@ -4,9 +4,16 @@ An unofficial, standalone clipboard picker for Caelestia Shell, built with Quick
 
 **Version 2.3** · Standalone clipboard picker for CachyOS / Hyprland with Caelestia Shell 2.6.0. Desktop acceptance results and remaining verification items are tracked in the [release checklist](RELEASE_CHECKLIST.md). See the [changelog](CHANGELOG.md) for changes since 2.2.
 
+## Download and demo
+
+- [Latest stable release — v2.3](https://github.com/Zims-Xomis/caelestia-clipboard/releases/tag/v2.3)
+- [Watch / download the demonstration video (MP4)](https://github.com/Zims-Xomis/caelestia-clipboard/releases/download/v2.3/caelestia-clipboard-final.mp4)
+
+The video demonstrates the panel in use, including its animations and integration with Caelestia's dynamic colours. The video is a separate release asset, not an installation dependency.
+
 ## Screenshots
 
-> Existing development screenshots are illustrative and are pending artwork-permission review. Artwork permissions are unverified; the new demonstration media is not included in this source release.
+> Existing development screenshots are illustrative. Permissions for third-party artwork visible in the screenshots and demonstration video have not been verified.
 
 ![Light theme with pinned text and image entries](screenshots/light-mode.webp)
 
