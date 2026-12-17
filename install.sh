@@ -19,6 +19,7 @@ fi
 for file in shell.qml clipboard_helper.py launch.sh ClipboardUtils.js ClipboardScrollBar.qml; do
     [ -f "$src/$file" ] || { printf 'Missing source file: %s\n' "$file" >&2; exit 1; }
 done
+[ -f "$src/settings.example.json" ] || { printf "%s\n" "Missing settings.example.json" >&2; exit 1; }
 mkdir -p "$(dirname -- "$dest")"
 if [ -d "$dest" ]; then
     if [ "$(CDPATH= cd -- "$dest" && pwd)" = "$src" ]; then
