@@ -9,6 +9,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Caelestia.Config
 import Caelestia.Images
+import "ClipboardUtils.js" as Utils
 
 ShellRoot {
     IpcHandler {
@@ -22,6 +23,17 @@ ShellRoot {
     }
     PanelWindow {
         id: win
+        property var settings: Utils.normalizeSettings({})
+        function ms(value) { return Math.round(value * settings.animationScale); }
+        function label(key) { return Utils.label(key, settings.language); }
+        FileView {
+            path: Quickshell.shellDir + "/settings.json"
+            printErrors: false
+            onLoaded: {
+                try { win.settings = Utils.normalizeSettings(JSON.parse(text())); }
+                catch (e) { console.warn("Invalid clipboard settings; using defaults"); win.settings = Utils.normalizeSettings({}); }
+            }
+        }
         anchors.bottom: true
         anchors.left: true
         anchors.right: true
@@ -35,17 +47,17 @@ ShellRoot {
         readonly property int reservedRight: reservedEdges && reservedEdges.length >= 4 ? Math.max(0, Number(reservedEdges[2]) || 0) : 0
         readonly property int monitorWidth: screen ? screen.width : 1280
         readonly property int usableWidth: Math.max(1, monitorWidth - reservedLeft - reservedRight)
-        readonly property int panelContentWidth: Math.max(1, Math.min(630, monitorWidth - 80 - 2 * corner, usableWidth - 2 * corner))
+        readonly property int panelContentWidth: Math.max(1, Math.min(settings.width, monitorWidth - 80 - 2 * corner, usableWidth - 2 * corner))
         readonly property int desiredWidth: Math.min(usableWidth, panelContentWidth + 2 * corner)
         readonly property int spareWidth: Math.max(0, usableWidth - desiredWidth)
         margins.left: reservedLeft + Math.floor(spareWidth / 2)
         margins.right: reservedRight + Math.ceil(spareWidth / 2)
         implicitWidth: desiredWidth
-        readonly property real panelHeight: Math.min(440, screen ? screen.height - 60 : 440)
+        readonly property real panelHeight: Math.min(settings.height, screen ? Math.max(1, screen.height - 60) : settings.height)
         // Reserve transparent headroom for the entire panel to overshoot.
         readonly property real overshootRoom: Math.max(0, Math.min(20, screen ? screen.height - panelHeight : 20))
         implicitHeight: panelHeight + overshootRoom
-        readonly property int motionDuration: Tokens.anim.durations.expressiveDefaultSpatial
+        readonly property int motionDuration: ms(Tokens.anim.durations.expressiveDefaultSpatial)
         readonly property int openDuration: Math.max(0, Math.round(motionDuration * 0.52))
         readonly property int closeDuration: Math.max(0, Math.round(motionDuration * 0.50))
         exclusionMode: ExclusionMode.Ignore
@@ -63,6 +75,52 @@ ShellRoot {
         readonly property real layerAlpha: clamp01(Tokens.transparency.layers)
         readonly property real wallpaperLuma: Number.isFinite(wallAnalyser.luminance) ? clamp01(wallAnalyser.luminance) : 0
         property var entries: []
+        onEntriesChanged: if (search && search.text) scheduleSearch(false)
+        property var fullTextIds: ({})
+        property int searchRevision: 0
+        property int runningSearchRevision: -1
+        property string runningQuery: ""
+        property bool searchRead: false
+        property bool searchExited: false
+        property int searchExitCode: -1
+        property string searchOutput: ""
+        property string searchState: ""
+        onSettingsChanged: if (search && search.text) scheduleSearch()
+        function scheduleSearch(resetMatches = true) {
+            searchRevision += 1;
+            if (resetMatches || !settings.fullTextSearch) fullTextIds = ({});
+            searchDebounce.stop();
+            searchState = "";
+            if (settings.fullTextSearch && search.text && !closing) {
+                searchState = "pending";
+                searchDebounce.restart();
+            }
+        }
+        function startSearch() {
+            if (closing || !settings.fullTextSearch || !search.text || runningSearchRevision !== -1 || searchRunner.running) return;
+            runningSearchRevision = searchRevision;
+            runningQuery = search.text;
+            searchRead = false; searchExited = false;
+            searchExitCode = -1; searchOutput = "";
+            searchRunner.running = true;
+        }
+        function finishSearch() {
+            if (runningSearchRevision === -1 || !searchRead || !searchExited) return;
+            const revision = runningSearchRevision;
+            runningSearchRevision = -1;
+            if (!closing && revision === searchRevision && settings.fullTextSearch && search.text) {
+                try {
+                    if (searchExitCode !== 0) throw new Error("search failed");
+                    const data = JSON.parse(searchOutput);
+                    const ids = {};
+                    for (const uid of data.ids) ids[uid] = true;
+                    fullTextIds = ids;
+                    searchState = data.complete ? "" : "partial";
+                } catch (e) { searchState = "partial"; }
+            }
+            searchOutput = ""; runningQuery = "";
+            if (revision !== searchRevision && searchState === "pending") searchDebounce.restart();
+        }
         property var pendingPin: null
         property string deletingUid: ""
         property var deletingEntry: null
@@ -72,7 +130,9 @@ ShellRoot {
         property var pasteTarget: null
         property bool autoPaste: false
         property string hoverSource: ""
+        property string hoverLargeSource: ""
         property string hoverOwner: ""
+        property int hoverRevision: 0
         property int thumbEpoch: 0
         property var thumbUsers: ({})
         property var thumbCache: new Map()
@@ -85,7 +145,18 @@ ShellRoot {
         property int imageExitCode: -1
         property string imageOutput: ""
         signal thumbnailReady(string key, string uri)
-        function hidePreview() { hoverSource = ""; hoverOwner = ""; largeRequest = null; }
+        function clearPreviewImages() {
+            if (hoverOwner) return;
+            hoverSource = "";
+            hoverLargeSource = "";
+        }
+        function hidePreview() {
+            hoverRevision += 1;
+            hoverOwner = "";
+            largeRequest = null;
+            // Keep the displayed image throughout the closing fade.
+            if (enlargedPreview.opacity === 0) clearPreviewImages();
+        }
         function requestThumb(key, uid) {
             thumbUsers[key] = (thumbUsers[key] || 0) + 1;
             if (thumbCache.has(key)) {
@@ -120,8 +191,11 @@ ShellRoot {
             }
         }
         function requestLarge(key, uid, fallback) {
-            hoverOwner = uid; hoverSource = fallback;
-            largeRequest = {key: key, uid: uid, kind: "large"};
+            hoverRevision += 1;
+            hoverLargeSource = "";
+            hoverSource = fallback;
+            hoverOwner = uid;
+            largeRequest = {key: key, uid: uid, kind: "large", revision: hoverRevision};
             Qt.callLater(startImageJob);
         }
         function startImageJob() {
@@ -151,7 +225,9 @@ ShellRoot {
                 if (job.kind === "thumb") {
                     cacheThumb(job.key, uri);
                     thumbnailReady(job.key, uri);
-                } else if (!closing && uri && hoverOwner === job.uid && hoverSource) hoverSource = uri;
+                } else if (!closing && uri && hoverOwner === job.uid && job.revision === hoverRevision) {
+                    hoverLargeSource = uri;
+                }
             }
             Qt.callLater(startImageJob);
         }
@@ -213,12 +289,8 @@ ShellRoot {
             if (results) results.cancelFlick();
             wipe.running = true;
         }
-        function matching(key, rows, query) {
-            const needle = query.toLowerCase();
-            return rows.filter(e => (key === "all" || (key === "image" ? e.image : !e.image)) &&
-                (!needle || e.preview.toLowerCase().includes(needle)));
-        }
-        readonly property var matches: matching(filter, entries, search.text)
+        readonly property var filteredRows: Utils.partitionMatches(entries, search.text, fullTextIds)
+        readonly property var matches: filteredRows[filter]
 
         function clamp01(v) { return Math.max(0, Math.min(1, v)); }
         function shade(key, fallback) {
@@ -245,7 +317,7 @@ ShellRoot {
         function refresh() { if (!history.running) history.running = true; }
         function travelDuration(base, from, to) {
             if (base <= 0) return 0;
-            return Math.min(base, Math.max(45, Math.round(base * Math.min(1, Math.abs(to - from)))));
+            return Math.min(base, Math.max(ms(45), Math.round(base * Math.min(1, Math.abs(to - from)))));
         }
         function openPanel(reversing) {
             startup.stop();
@@ -313,6 +385,30 @@ ShellRoot {
             id: wallAnalyser
             source: win.translucent ? win.wallpaperPath : ""
         }
+        Timer {
+            id: searchDebounce
+            interval: 250
+            repeat: false
+            onTriggered: win.startSearch()
+        }
+        Process {
+            id: searchRunner
+            command: win.helperCommand(["search"])
+            stdinEnabled: true
+            onStarted: write(JSON.stringify(win.runningQuery) + "\n")
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    win.searchOutput = text;
+                    win.searchRead = true;
+                    win.finishSearch();
+                }
+            }
+            onExited: (code, exitStatus) => {
+                win.searchExitCode = code;
+                win.searchExited = true;
+                win.finishSearch();
+            }
+        }
         Process {
             id: imageWorker
             stdout: StdioCollector {
@@ -332,7 +428,7 @@ ShellRoot {
             id: history
             command: win.helperCommand(["list"])
             onExited: (code, exitStatus) => {
-                if (code !== 0) { win.pendingPin = null; win.status = "Не удалось прочитать историю"; }
+                if (code !== 0) { win.pendingPin = null; win.status = win.label("historyError"); }
             }
             stdout: StdioCollector {
                 onStreamFinished: {
@@ -348,7 +444,7 @@ ShellRoot {
                             if (initial) win.results.currentIndex = win.matches.length ? 0 : -1;
                             else Qt.callLater(win.results.updatePointerSelection);
                         }
-                    } catch (e) { win.pendingPin = null; win.status = "Не удалось прочитать историю"; }
+                    } catch (e) { win.pendingPin = null; win.status = win.label("historyError"); }
                 }
             }
         }
@@ -356,14 +452,14 @@ ShellRoot {
             id: pinning
             onExited: (code, exitStatus) => {
                 if (code === 0) win.refresh();
-                else { win.pendingPin = null; win.status = "Не удалось изменить закрепление (лимит 64 МиБ на запись)"; }
+                else { win.pendingPin = null; win.status = win.label("pinError"); }
             }
         }
         Process {
             id: copying
             onExited: (code, exitStatus) => {
                 if (code === 0) win.dismiss();
-                else { win.autoPaste = false; win.status = "Не удалось восстановить запись"; }
+                else { win.autoPaste = false; win.status = win.label("copyError"); }
             }
         }
         Process {
@@ -385,7 +481,7 @@ ShellRoot {
                     win.deletingUid = "";
                     win.deletingEntry = null;
                     win.deletingIndex = -1;
-                    win.status = "Не удалось удалить запись";
+                    win.status = win.label("deleteError");
                 }
             }
         }
@@ -400,7 +496,7 @@ ShellRoot {
                     win.entries = win.entries.filter(e => e.pinned);
                     wipeSettle.restart();
                 } else {
-                    win.status = "Не удалось очистить буфер";
+                    win.status = win.label("wipeError");
                     win.refresh();
                 }
             }
@@ -422,7 +518,7 @@ ShellRoot {
             id: wipeSettle
             // Allow the shared remove (210 ms) and removeDisplaced (280 ms)
             // transitions to finish before refreshing the history.
-            interval: 300
+            interval: win.ms(300)
             repeat: false
             onTriggered: {
                 win.resetThumbCache();
@@ -533,14 +629,14 @@ ShellRoot {
                         height: 36
                         spacing: 6
                         Text {
-                            width: parent.width - filterBar.width - wipeButton.width - cancelButton.width - 18
+                            width: Math.max(0, parent.width - filterBar.width - wipeButton.width - cancelButton.width - 18)
                             height: parent.height
-                            text: win.confirmWipe ? "Очистить незакреплённое?" : "История буфера обмена"
+                            text: win.confirmWipe ? win.label("confirmWipe") : win.label("history")
                             elide: Text.ElideRight
                             color: win.shade(win.confirmWipe ? "error" : "onSurface", "#e8e0ef")
                             font.family: "Rubik"; font.pixelSize: 14; font.weight: Font.Medium
                             verticalAlignment: Text.AlignVCenter
-                            Behavior on color { ColorAnimation { duration: 180 } }
+                            Behavior on color { ColorAnimation { duration: win.ms(180) } }
                         }
                         Item {
                             id: filterBar
@@ -549,7 +645,7 @@ ShellRoot {
                                 x: win.filterIndex * 38 + 2
                                 y: 2; width: 34; height: 32; radius: 16
                                 color: win.layerShade("secondaryContainer", "#514360", 1)
-                                Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                                Behavior on x { NumberAnimation { duration: win.ms(280); easing.type: Easing.OutCubic } }
                             }
                             Row {
                                 anchors.fill: parent
@@ -563,13 +659,13 @@ ShellRoot {
                                             anchors.centerIn: parent; width: 34; height: 32; radius: 16
                                             color: win.shade("onSurface", "#e8e0ef")
                                             opacity: filterMouse.pressed ? 0.20 : filterMouse.containsMouse && win.filter !== filterItem.modelData.key ? 0.08 : 0
-                                            Behavior on opacity { NumberAnimation { duration: filterMouse.pressed ? 45 : 140 } }
+                                            Behavior on opacity { NumberAnimation { duration: win.ms(filterMouse.pressed ? 45 : 140) } }
                                         }
                                         Text {
                                             anchors.centerIn: parent; text: filterItem.modelData.title
                                             color: win.shade(win.filter === filterItem.modelData.key ? "onSecondaryContainer" : "onSurface", "#e8e0ef")
                                             font.family: "Material Symbols Rounded"; font.pixelSize: 20
-                                            Behavior on color { ColorAnimation { duration: 180 } }
+                                            Behavior on color { ColorAnimation { duration: win.ms(180) } }
                                         }
                                         MouseArea { id: filterMouse; anchors.fill: parent; hoverEnabled: true; onClicked: win.switchFilter(filterItem.modelData.key) }
                                     }
@@ -583,8 +679,8 @@ ShellRoot {
                             opacity: win.confirmWipe ? 1 : 0
                             enabled: win.confirmWipe
                             color: cancelMouse.containsMouse ? win.layerShade("surfaceContainerHighest", "#453e4c", 1) : "transparent"
-                            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            Behavior on opacity { NumberAnimation { duration: 140 } }
+                            Behavior on width { NumberAnimation { duration: win.ms(180); easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: win.ms(140) } }
                             Text { anchors.centerIn: parent; text: "close"; color: win.shade("onSurface", "#e8e0ef"); font.family: "Material Symbols Rounded"; font.pixelSize: 20 }
                             MouseArea { id: cancelMouse; anchors.fill: parent; hoverEnabled: true; onClicked: { win.confirmWipe = false; search.forceActiveFocus(); } }
                         }
@@ -595,17 +691,17 @@ ShellRoot {
                             opacity: enabled ? 1 : 0.35
                             color: win.confirmWipe ? win.shade("errorContainer", "#633b43") : wipeMouse.containsMouse ? win.layerShade("surfaceContainerHighest", "#453e4c", 1) : "transparent"
                             scale: wipeMouse.pressed ? 0.88 : 1
-                            Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                            Behavior on color { ColorAnimation { duration: 180 } }
-                            Behavior on opacity { NumberAnimation { duration: 180 } }
+                            Behavior on scale { NumberAnimation { duration: win.ms(150); easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: win.ms(180) } }
+                            Behavior on opacity { NumberAnimation { duration: win.ms(180) } }
                             Text {
                                 anchors.centerIn: parent
                                 text: win.confirmWipe ? "delete_forever" : "delete_sweep"
                                 color: win.shade(win.confirmWipe ? "onErrorContainer" : "onSurface", "#e8e0ef")
                                 font.family: "Material Symbols Rounded"; font.pixelSize: 21
                                 rotation: win.confirmWipe ? -10 : 0
-                                Behavior on rotation { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
-                                Behavior on color { ColorAnimation { duration: 180 } }
+                                Behavior on rotation { NumberAnimation { duration: win.ms(240); easing.type: Easing.OutBack } }
+                                Behavior on color { ColorAnimation { duration: win.ms(180) } }
                             }
                             MouseArea { id: wipeMouse; anchors.fill: parent; hoverEnabled: true; onClicked: win.requestWipe() }
                         }
@@ -640,7 +736,7 @@ ShellRoot {
                                         height: parent.height
                                         interactive: !win.busy && page.activePage && !pinScrollPending
                                         model: ListModel { id: rowModel }
-                                        readonly property var desiredRows: page.shown ? win.matching(page.modelData, win.entries, search.text) : []
+                                        readonly property var desiredRows: page.shown ? win.filteredRows[page.modelData] : []
                                         property bool modelReady: false
                                         property bool pinScrollPending: false
                                         // Keep the pointer in the stationary page's coordinate system,
@@ -719,7 +815,7 @@ ShellRoot {
                                         }
                                         Timer {
                                             id: unpinSettle
-                                            interval: 340
+                                            interval: win.ms(340)
                                             repeat: false
                                             onTriggered: {
                                                 if (!page.activePage || !pageList.pinScrollPending) return;
@@ -758,16 +854,7 @@ ShellRoot {
                                                     }
                                                 }
                                             }
-                                            const wanted = new Set(rows.map(r => r.uid));
-                                            for (let j = rowModel.count - 1; j >= 0; --j)
-                                                if (!wanted.has(rowModel.get(j).uid)) rowModel.remove(j);
-                                            for (let i = 0; i < rows.length; ++i) {
-                                                let j = i;
-                                                while (j < rowModel.count && rowModel.get(j).uid !== rows[i].uid) ++j;
-                                                if (j === rowModel.count) rowModel.insert(i, rows[i]);
-                                                else if (j !== i) rowModel.move(j, i, 1);
-                                                if (j !== rowModel.count) rowModel.set(i, rows[i]);
-                                            }
+                                            Utils.reconcileRows(rowModel, rows);
                                             if (moved) {
                                                 pageList.currentIndex = 0;
                                                 pageList.useKeyboard();
@@ -802,7 +889,7 @@ ShellRoot {
                                         NumberAnimation {
                                             id: pinScroll
                                             target: pageList; property: "contentY"
-                                            duration: 340; easing.type: Easing.OutCubic
+                                            duration: win.ms(340); easing.type: Easing.OutCubic
                                             onFinished: {
                                                 if (page.activePage && !win.closing) {
                                                     // originY may shift again during the move transition.
@@ -816,21 +903,21 @@ ShellRoot {
                                                 pageList.pinScrollPending = false;
                                             }
                                         }
-                                        move: Transition { NumberAnimation { properties: "x,y"; duration: 340; easing.type: Easing.OutCubic } }
-                                        moveDisplaced: Transition { NumberAnimation { properties: "x,y"; duration: 340; easing.type: Easing.OutCubic } }
+                                        move: Transition { NumberAnimation { properties: "x,y"; duration: win.ms(340); easing.type: Easing.OutCubic } }
+                                        moveDisplaced: Transition { NumberAnimation { properties: "x,y"; duration: win.ms(340); easing.type: Easing.OutCubic } }
                                         remove: Transition {
                                             ParallelAnimation {
-                                                NumberAnimation { properties: "x"; to: -56; duration: 210; easing.type: Easing.InOutCubic }
-                                                NumberAnimation { properties: "opacity"; to: 0; duration: 190; easing.type: Easing.InCubic }
+                                                NumberAnimation { properties: "x"; to: -56; duration: win.ms(210); easing.type: Easing.InOutCubic }
+                                                NumberAnimation { properties: "opacity"; to: 0; duration: win.ms(190); easing.type: Easing.InCubic }
                                             }
                                         }
-                                        removeDisplaced: Transition { NumberAnimation { properties: "x,y"; duration: 280; easing.type: Easing.OutCubic } }
+                                        removeDisplaced: Transition { NumberAnimation { properties: "x,y"; duration: win.ms(280); easing.type: Easing.OutCubic } }
                                         onCountChanged: if (count > 0 && currentIndex < 0) currentIndex = 0
                                         clip: true
                                         spacing: 4
                                         // A uniform row height lets ListView find both bounds accurately.
                                         // Mixed rows retain a full 60px thumbnail with 4px breathing room.
-                                        readonly property int rowHeight: page.modelData === "text" ? 50 : page.modelData === "image" ? 76 : 68
+                                        readonly property int rowHeight: page.modelData === "image" ? 76 : 68
                                         readonly property real exactContentHeight: count > 0 ? count * rowHeight + (count - 1) * spacing : 0
                                         highlightFollowsCurrentItem: false
                                         highlight: Rectangle {
@@ -844,11 +931,11 @@ ShellRoot {
                                             opacity: pageList.pointerTracking ? 0 : 1
                                             Behavior on y {
                                                 enabled: !pageList.pointerTracking && !pageList.moving && !pageList.pinScrollPending
-                                                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                                                NumberAnimation { duration: win.ms(180); easing.type: Easing.OutCubic }
                                             }
                                         }
                                         // Smooth native kinetic scrolling with hard bounds and no corrective flicks.
-                                        maximumFlickVelocity: 3000
+                                        maximumFlickVelocity: win.settings.scrollVelocity
                                         flickableDirection: Flickable.VerticalFlick
                                         boundsBehavior: Flickable.StopAtBounds
                                         boundsMovement: Flickable.StopAtBounds
@@ -856,6 +943,7 @@ ShellRoot {
                                             id: entryRow
                                             required property string uid
                                             required property string preview
+                                            required property string displayPreview
                                             required property string mime
                                             required property bool image
                                             required property bool pinned
@@ -950,23 +1038,37 @@ ShellRoot {
                                                 }
 
                                             }
-                                            Text { anchors.left: glyph.right; anchors.leftMargin: 12; anchors.right: pinButton.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: entryRow.modelData.image ? "Изображение" + (entryRow.modelData.preview.match(/\d+x\d+/) ? " · " + entryRow.modelData.preview.match(/\d+x\d+/)[0].replace("x", " × ") : "") : (entryRow.modelData.preview || "Пустая запись"); textFormat: Text.PlainText; elide: Text.ElideRight; color: entryRow.ink; font.family: "Rubik"; font.pixelSize: 14 }
+                                            Text {
+                                                anchors.left: glyph.right
+                                                anchors.leftMargin: 12
+                                                anchors.right: pinButton.left
+                                                anchors.rightMargin: 8
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: entryRow.image ? win.label("image") + (entryRow.preview.match(/\d+x\d+/) ? " · " + entryRow.preview.match(/\d+x\d+/)[0].replace("x", " × ") : "") : (entryRow.displayPreview || entryRow.preview || win.label("emptyEntry"))
+                                                textFormat: Text.PlainText
+                                                wrapMode: entryRow.image ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
+                                                maximumLineCount: entryRow.image ? 1 : 3
+                                                elide: Text.ElideRight
+                                                color: entryRow.ink
+                                                font.family: "Rubik"
+                                                font.pixelSize: 14
+                                            }
                                             Rectangle {
                                                 id: pinButton
                                                 anchors.right: removeButton.left; anchors.rightMargin: 3; anchors.verticalCenter: parent.verticalCenter
                                                 width: 31; height: 31; radius: width / 2
                                                 opacity: entryRow.modelData.pinned || entryRow.selected || pinMouse.containsMouse ? 1 : 0
-                                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                                                Behavior on opacity { NumberAnimation { duration: win.ms(120) } }
                                                 color: entryRow.modelData.pinned ? win.layerShade("secondaryContainer", "#514360", 1) : pinMouse.containsMouse ? win.layerShade("surfaceContainerHighest", "#453e4c", 1) : "transparent"
-                                                Behavior on color { ColorAnimation { duration: 220 } }
+                                                Behavior on color { ColorAnimation { duration: win.ms(220) } }
                                                 Item {
                                                     id: pinGlyph
                                                     anchors.centerIn: parent
                                                     width: 20; height: 20
                                                     rotation: entryRow.pinned ? 0 : 35
                                                     scale: pinMouse.pressed ? 0.82 : 1
-                                                    Behavior on rotation { NumberAnimation { duration: 300; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
-                                                    Behavior on scale { NumberAnimation { duration: pinMouse.pressed ? 55 : 150; easing.type: Easing.OutCubic } }
+                                                    Behavior on rotation { NumberAnimation { duration: win.ms(300); easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+                                                    Behavior on scale { NumberAnimation { duration: win.ms(pinMouse.pressed ? 55 : 150); easing.type: Easing.OutCubic } }
                                                     Shape {
                                                         anchors.fill: parent
                                                         ShapePath {
@@ -1002,85 +1104,19 @@ ShellRoot {
                                                 width: 31; height: 31; radius: 15
                                                 opacity: !entryRow.modelData.pinned && (entryRow.selected || removeMouse.containsMouse) ? 1 : 0
                                                 enabled: !entryRow.modelData.pinned
-                                                Behavior on opacity { NumberAnimation { duration: 120 } }
+                                                Behavior on opacity { NumberAnimation { duration: win.ms(120) } }
                                                 scale: removeMouse.pressed ? 0.86 : 1
-                                                Behavior on scale { NumberAnimation { duration: removeMouse.pressed ? 50 : 130 } }
+                                                Behavior on scale { NumberAnimation { duration: win.ms(removeMouse.pressed ? 50 : 130) } }
                                                 color: removeMouse.containsMouse ? win.layerShade("surfaceContainerHighest", "#453e4c", 1) : "transparent"
                                                 Text { anchors.centerIn: parent; text: "close"; font.family: "Material Symbols Rounded"; font.pixelSize: 19; color: entryRow.ink }
                                                 MouseArea { id: removeMouse; anchors.fill: parent; hoverEnabled: true; onPressed: { pageList.cancelFlick(); pageList.pointerHit = true; pageList.currentIndex = entryRow.index; } onClicked: win.remove(entryRow.modelData); onWheel: wheel => { pageList.resumePointerScroll(); wheel.accepted = false; } }
                                             }
                                         }
                                     }
-                                    // Independent scrollbar stays within the list bounds.
-                                    Item {
-                                        id: scrollBar
-                                        anchors.top: parent.top
-                                        anchors.bottom: parent.bottom
-                                        anchors.right: parent.right
-                                        width: Math.max(4, Tokens.padding.extraSmall)
-                                        z: 2
-                                        readonly property real maxOffset: Math.max(0, pageList.exactContentHeight - pageList.height)
-                                        readonly property real offset: Math.max(0, Math.min(maxOffset, pageList.contentY - pageList.originY))
-                                        readonly property real thumbHeight: Math.min(height, Math.max(height * 0.06, height * Math.min(1, pageList.height / Math.max(1, pageList.exactContentHeight))))
-                                        readonly property real travel: Math.max(0, height - thumbHeight)
-                                        readonly property real thumbY: maxOffset > 0 ? travel * offset / maxOffset : 0
-                                        property bool recentlyMoved: false
-                                        visible: maxOffset > 0 && height > 0
-                                        function reveal() {
-                                            recentlyMoved = true;
-                                            if (pageList.moving || barMouse.pressed) scrollHide.stop();
-                                            else scrollHide.restart();
-                                        }
-                                        function seek(pointerY) {
-                                            if (travel <= 0 || maxOffset <= 0) return;
-                                            const fraction = Math.max(0, Math.min(1, (pointerY - barMouse.grabOffset) / travel));
-                                            pageList.contentY = pageList.originY + fraction * maxOffset;
-                                        }
-                                        Connections {
-                                            target: pageList
-                                            function onContentYChanged() { scrollBar.reveal(); }
-                                            function onMovingChanged() { scrollBar.reveal(); if (pageList.moving) win.hidePreview(); }
-                                        }
-                                        Timer {
-                                            id: scrollHide
-                                            interval: 600
-                                            onTriggered: scrollBar.recentlyMoved = false
-                                        }
-                                        Rectangle {
-                                            y: scrollBar.thumbY
-                                            width: Math.min(4, scrollBar.width)
-                                            anchors.right: parent.right
-                                            height: scrollBar.thumbHeight
-                                            radius: width / 2
-                                            color: win.shade("secondary", "#cbbbd5")
-                                            opacity: barMouse.pressed ? 1 : barMouse.containsMouse ? 0.8 : (scrollBar.recentlyMoved || pageList.moving) ? 0.6 : 0
-                                            Behavior on opacity {
-                                                NumberAnimation {
-                                                    duration: Tokens.anim.durations.expressiveDefaultEffects
-                                                    easing: Tokens.anim.expressiveDefaultEffects
-                                                }
-                                            }
-                                        }
-                                        MouseArea {
-                                            id: barMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            preventStealing: true
-                                            acceptedButtons: Qt.LeftButton
-                                            enabled: page.activePage && !win.busy && !pageList.pinScrollPending
-                                            property real grabOffset: 0
-                                            onPressed: mouse => {
-                                                pageList.cancelFlick();
-                                                grabOffset = mouse.y >= scrollBar.thumbY && mouse.y <= scrollBar.thumbY + scrollBar.thumbHeight
-                                                    ? mouse.y - scrollBar.thumbY : scrollBar.thumbHeight / 2;
-                                                scrollBar.seek(mouse.y);
-                                                scrollBar.reveal();
-                                            }
-                                            onPositionChanged: mouse => { if (pressed) scrollBar.seek(mouse.y); }
-                                            onReleased: scrollBar.reveal()
-                                            onCanceled: scrollBar.reveal()
-                                            onWheel: wheel => { pageList.resumePointerScroll(); wheel.accepted = false; }
-                                        }
+                                    ClipboardScrollBar {
+                                        panel: win
+                                        listView: pageList
+                                        pageActive: page.activePage
                                     }
                                     Column {
                                         anchors.centerIn: parent
@@ -1094,7 +1130,7 @@ ShellRoot {
                                         }
                                         Text {
                                             anchors.horizontalCenter: parent.horizontalCenter
-                                            text: win.entries.length === 0 ? "История пуста" : search.text ? "Ничего не найдено" : page.modelData === "image" ? "Нет изображений" : "Нет записей"
+                                            text: win.entries.length === 0 ? win.label("emptyHistory") : search.text ? win.label(win.searchState === "pending" ? "searching" : "noMatches") : page.modelData === "image" ? win.label("noImages") : win.label("noEntries")
                                             color: win.shade("onSurfaceVariant", "#bdb4c5"); font.family: "Rubik"; font.pixelSize: 14
                                         }
                                     }
@@ -1104,9 +1140,9 @@ ShellRoot {
                     }
                     Text {
                         id: footer
-                        width: parent.width; height: win.status ? 19 : 0
-                        visible: !!win.status
-                        text: win.status
+                        width: parent.width; height: text ? 19 : 0
+                        visible: !!text
+                        text: win.status || (win.searchState === "partial" ? win.label("partialSearch") : "")
                         color: win.shade("onSurfaceVariant", "#bdb4c5"); font.family: "Rubik"; font.pixelSize: 11
                         verticalAlignment: Text.AlignVCenter
                     }
@@ -1122,8 +1158,12 @@ ShellRoot {
                             color: win.shade("onSurface", "#e8e0ef"); selectionColor: win.shade("primary", "#d2bafa"); selectedTextColor: win.shade("onPrimary", "#302148")
                             font.family: "Rubik"; font.pixelSize: 15; focus: true
                             readOnly: win.pendingPin !== null
-                            Text { anchors.fill: parent; visible: !search.text; text: "Поиск по истории..."; color: win.shade("onSurfaceVariant", "#bdb4c5"); font: search.font; verticalAlignment: Text.AlignVCenter }
-                            onTextChanged: if (win.results) { win.hidePreview(); win.results.pinScrollPending = false; win.results.useKeyboard(); win.results.currentIndex = win.matches.length ? 0 : -1; win.results.positionViewAtBeginning(); }
+                            Text { anchors.fill: parent; visible: !search.text; text: win.label("search"); color: win.shade("onSurfaceVariant", "#bdb4c5"); font: search.font; verticalAlignment: Text.AlignVCenter }
+                            maximumLength: 4096
+                            onTextChanged: {
+                                win.scheduleSearch();
+                                if (win.results) { win.hidePreview(); win.results.pinScrollPending = false; win.results.useKeyboard(); win.results.currentIndex = win.matches.length ? 0 : -1; win.results.positionViewAtBeginning(); }
+                            }
                             Keys.onPressed: event => {
                                 if (event.key === Qt.Key_Escape) { if (win.confirmWipe) win.confirmWipe = false; else win.dismiss(); }
                                 else if (event.key === Qt.Key_Up) { if (win.results && !win.busy && !win.results.pinScrollPending && win.results.count) { win.results.useKeyboard(); win.results.currentIndex = Math.max(0, win.results.currentIndex - 1); win.results.positionViewAtIndex(win.results.currentIndex, ListView.Contain); } }
@@ -1153,19 +1193,34 @@ ShellRoot {
                     anchors.right: parent.right; anchors.rightMargin: win.corner + 22
                     anchors.top: parent.top; anchors.topMargin: 58
                     width: Math.min(290, body.width * 0.48)
-                    height: Math.min(205, body.height - 125)
+                    height: Math.max(1, Math.min(205, body.height - 125))
                     radius: 16
                     color: win.shade("surfaceContainerHighest", "#453e4c")
                     border.width: 1; border.color: win.shade("outlineVariant", "#655c70")
                     visible: opacity > 0
-                    opacity: win.hoverSource && !win.closing ? 1 : 0
+                    opacity: win.hoverOwner && !win.closing && (fallbackImage.status === Image.Ready || largeImage.status === Image.Ready) ? 1 : 0
+                    onOpacityChanged: if (opacity === 0 && !win.hoverOwner) win.clearPreviewImages()
                     scale: opacity > 0 ? 1 : 0.96
-                    Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on opacity { NumberAnimation { duration: win.ms(150); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: win.ms(180); easing.type: Easing.OutCubic } }
+                    // Keep the low-resolution image visible while the larger
+                    // one decodes. Switch only when the replacement is ready,
+                    // without showing the empty background between frames.
                     Image {
+                        id: fallbackImage
                         anchors.fill: parent; anchors.margins: 8
                         source: win.hoverSource
                         asynchronous: true; cache: false
+                        visible: status === Image.Ready && largeImage.status !== Image.Ready
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.width: 192; sourceSize.height: 120
+                    }
+                    Image {
+                        id: largeImage
+                        anchors.fill: parent; anchors.margins: 8
+                        source: win.hoverLargeSource
+                        asynchronous: true; cache: false
+                        visible: status === Image.Ready
                         fillMode: Image.PreserveAspectFit
                         sourceSize.width: 600; sourceSize.height: 420
                     }

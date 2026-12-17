@@ -6,3 +6,8 @@ __pycache__/
 *.zip
 .env
 *.log
+
+# Local settings and transient installer data
+/settings.json
+/.install.*/
+/clipboard.backup.*/
