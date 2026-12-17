@@ -75,7 +75,7 @@ ShellRoot {
         readonly property real layerAlpha: clamp01(Tokens.transparency.layers)
         readonly property real wallpaperLuma: Number.isFinite(wallAnalyser.luminance) ? clamp01(wallAnalyser.luminance) : 0
         property var entries: []
-        onEntriesChanged: if (search && search.text) scheduleSearch()
+        onEntriesChanged: if (search && search.text) scheduleSearch(false)
         property var fullTextIds: ({})
         property int searchRevision: 0
         property int runningSearchRevision: -1
@@ -86,9 +86,9 @@ ShellRoot {
         property string searchOutput: ""
         property string searchState: ""
         onSettingsChanged: if (search && search.text) scheduleSearch()
-        function scheduleSearch() {
+        function scheduleSearch(resetMatches = true) {
             searchRevision += 1;
-            fullTextIds = ({});
+            if (resetMatches || !settings.fullTextSearch) fullTextIds = ({});
             searchDebounce.stop();
             searchState = "";
             if (settings.fullTextSearch && search.text && !closing) {
