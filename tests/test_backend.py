@@ -51,16 +51,36 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(entries[2]['displayPreview'], 'short')
 
     def test_long_preview_fallback_and_limit(self):
-        row = helper.row('2','short')
+        row = helper.row('2','short…')
         with patch.object(helper, 'history', side_effect=[[row],subprocess.CalledProcessError(1,'cliphist')]):
-            self.assertEqual(helper.list_entries()[0]['displayPreview'], 'short')
+            self.assertEqual(helper.list_entries()[0]['displayPreview'], 'short…')
         self.assertEqual(helper.text_display_preview(b'one\n  two'), 'one two')
         value = helper.text_display_preview(b'a'*10000)
         self.assertEqual(len(value), helper.DISPLAY_PREVIEW_CHARS+1)
         self.assertTrue(value.endswith('…'))
 
+    def test_short_history_needs_only_one_list(self):
+        rows = [helper.row('1','hello'), helper.row('2','[[ binary data 192x120 png ]]')]
+        with patch.object(helper, 'history', return_value=rows) as history:
+            self.assertEqual(helper.list_entries(), rows)
+        history.assert_called_once()
+
+    def test_single_word_search_skips_complete_preview(self):
+        rows = [helper.row(str(i), 'ordinary short text') for i in range(750)]
+        with patch.object(helper, 'raw') as raw:
+            result = helper.search_matches('absent', rows, time.monotonic()+2)
+        raw.assert_not_called()
+        self.assertEqual(result, {'ids': [], 'complete': True})
+
+    def test_phrase_search_still_checks_original_whitespace(self):
+        rows = [helper.row('1', 'hello world')]
+        with patch.object(helper, 'raw', return_value=b'hello  world') as raw:
+            result = helper.search_matches('hello  world', rows, time.monotonic()+2)
+        raw.assert_called_once()
+        self.assertEqual(result, {'ids': ['1'], 'complete': True})
+
     def test_full_search_and_image_skip(self):
-        rows = [helper.row('1', 'short'), helper.row('2', 'other'),
+        rows = [helper.row('1', 'short…'), helper.row('2', 'other…'),
                 helper.row('3', '[[ binary data 192x120 png ]]')]
         with patch.object(helper, 'raw', side_effect=[b'long text HIDDEN', b'not here']) as read:
             result = helper.search_matches('hidden', rows, time.monotonic()+2)
@@ -68,13 +88,13 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(read.call_count, 2)
 
     def test_search_partial_and_preview_match(self):
-        rows = [helper.row('1', 'needle'), helper.row('2', 'short')]
+        rows = [helper.row('1', 'needle'), helper.row('2', 'short…')]
         with patch.object(helper, 'MAX_SEARCH_BYTES', 4), patch.object(helper, 'raw', return_value=b'12345'):
             result = helper.search_matches('needle', rows, time.monotonic()+2)
         self.assertEqual(result, {'ids': ['1'], 'complete': False})
 
     def test_search_deadline(self):
-        result = helper.search_matches('x', [helper.row('1', 'other')], time.monotonic()-1)
+        result = helper.search_matches('x', [helper.row('1', 'other…')], time.monotonic()-1)
         self.assertEqual(result, {'ids': [], 'complete': False})
 
     def test_search_stdin(self):
