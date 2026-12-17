@@ -1,0 +1,35 @@
+# Maintainer: Zims-Xomis (https://github.com/Zims-Xomis)
+# Local packaging draft. Run updpkgsums before building or submitting.
+pkgname=caelestia-clipboard
+pkgver=2.3
+pkgrel=1
+pkgdesc='Unofficial standalone clipboard picker for Caelestia Shell'
+arch=('any')
+url='https://github.com/Zims-Xomis/caelestia-clipboard'
+license=('GPL-3.0-only')
+depends=('caelestia-shell' 'quickshell-git' 'hyprland' 'cliphist'
+         'wl-clipboard' 'python' 'python-pillow' 'wtype' 'util-linux' 'bash')
+_commit=d11087378202f414d16b5ba7fcdd7d19040e39cc
+source=("$pkgname-$pkgver.tar.gz::$url/archive/$_commit.tar.gz")
+# Deliberately invalid until updpkgsums calculates the archive's real digest.
+sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+
+prepare() {
+    cd "$pkgname-$_commit"
+    # The package owns the application files, not user preferences.
+    grep -Fq 'path: Quickshell.shellDir + "/settings.json"' shell.qml || return 1
+    sed -i 's|path: Quickshell.shellDir + "/settings.json"|path: (Quickshell.env("XDG_CONFIG_HOME") \|\| Quickshell.env("HOME") + "/.config") + "/quickshell/clipboard/settings.json"|' shell.qml
+}
+
+package() {
+    cd "$pkgname-$_commit"
+    local app="$pkgdir/usr/share/$pkgname"
+    install -d "$app" "$pkgdir/usr/bin" "$pkgdir/usr/share/doc/$pkgname"
+    install -m644 shell.qml ClipboardUtils.js ClipboardScrollBar.qml \
+        clipboard_helper.py settings.example.json "$app/"
+    install -m755 launch.sh "$app/launch.sh"
+    install -m644 README.md CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/"
+    printf '%s\n' '#!/bin/sh' 'exec /usr/share/caelestia-clipboard/launch.sh "$@"' \
+        > "$pkgdir/usr/bin/caelestia-clipboard"
+    chmod 755 "$pkgdir/usr/bin/caelestia-clipboard"
+}
