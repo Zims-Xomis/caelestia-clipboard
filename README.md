@@ -18,6 +18,7 @@ Screenshots are from a temporary demonstration configuration; normal focus-loss 
 
 - Dynamic Caelestia colours, light/dark themes and a bottom-aligned panel.
 - Search by preview and text contents, text/image filters and smooth kinetic scrolling without edge bounce.
+- Text previews wrap across up to three lines with an ellipsis for longer text; copying still restores the original payload.
 - Optional English/Russian labels, panel dimensions, animation speed and scroll speed settings.
 - Reversible open/close animations and animated pin, unpin, individual deletion and history clearing transitions.
 - Persistent pins that survive clearing ordinary history.
