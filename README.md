@@ -20,13 +20,13 @@ Tested on CachyOS / Hyprland with Caelestia Shell 2.6.0. See the [changelog](CHA
 
 ## Screenshots
 
-> Existing development screenshots are illustrative. Permissions for third-party artwork visible in the screenshots and demonstration video have not been verified.
+> Screenshots show version 2.3 in a demonstration configuration. Permissions for third-party artwork visible in the screenshots and demonstration video have not been verified.
 
 ![Light theme with pinned text and image entries](screenshots/light-mode.webp)
 
-| Dark theme | Image hover preview |
+| Text filter | Dark theme and image hover preview |
 | --- | --- |
-| ![Dark theme](screenshots/dark-mode.webp) | ![Image preview](screenshots/image-preview.webp) |
+| ![Text filter](screenshots/text-filter.webp) | ![Dark theme and image preview](screenshots/image-preview.webp) |
 
 Screenshots are from a temporary demonstration configuration; normal focus-loss and hover-dismiss behaviour remain enabled in the distributed code. Screenshots use Russian labels; the interface can also be configured in English. Wallpapers and thumbnail artwork are not part of the application.
 
